@@ -51,7 +51,7 @@ vstash = "vstash.cli:app"
 vstash-mcp = "vstash.mcp:main"
 
 [project.optional-dependencies]
-cerebras = ["cerebras-cloud-sdk>=1.0.0,<2"]
+cerebras = ["cerebras-cloud-sdk>=1.0.0,<3"]
 ollama = ["ollama>=0.3.0,<1"]
 openai = ["openai>=1.0.0,<4"]
 mcp = ["mcp>=1.0.0,<2"]
