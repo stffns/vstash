@@ -7,6 +7,8 @@ cap, output order follows the input, and missing weights say how to get them.
 
 from __future__ import annotations
 
+import contextlib
+import importlib.util
 import os
 import re
 from pathlib import Path
@@ -112,3 +114,29 @@ def test_export_script_matches_the_backend() -> None:
     assert re.search(r'^REVISION = "(\w+)"', src, re.M).group(1) == E._MDENSEON_REVISION
     assert f'"{E._MDENSEON_QUERY_PREFIX}", "{E._MDENSEON_DOCUMENT_PREFIX}"' in src
     assert os.path.basename(E._MDENSEON_EXPORT_SCRIPT) == script.name
+
+
+@pytest.mark.parametrize("passes", [True, False])
+def test_export_publishes_only_checked_files(tmp_path: Path, monkeypatch, passes: bool) -> None:
+    """A rejected export leaves the earlier weights in place and no leftovers."""
+    script = Path(__file__).parents[1] / "experiments" / "export_mdenseon_onnx.py"
+    spec = importlib.util.spec_from_file_location("export_mdenseon_onnx", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def write(root: Path, text: str) -> None:
+        for name in mod.FILES:
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text)
+
+    def check(_source: str, _out: Path, _tol: float) -> None:
+        if not passes:
+            raise SystemExit("ONNX and PyTorch vectors differ")
+
+    monkeypatch.setattr(mod, "export", lambda _source, out: write(out, "new"))
+    monkeypatch.setattr(mod, "check", check)
+    write(tmp_path, "old")
+    with contextlib.nullcontext() if passes else pytest.raises(SystemExit):
+        mod.export_checked("src", tmp_path, 1e-5)
+    assert {(tmp_path / n).read_text() for n in mod.FILES} == {"new" if passes else "old"}
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["onnx", "tokenizer.json"]

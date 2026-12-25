@@ -39,6 +39,7 @@ vstash uses [FastEmbed](https://github.com/qdrant/fastembed) for local embedding
 | `BAAI/bge-small-en-v1.5` (default) | 0.252 | 0.279 | 0.563 | 31 | 2.8 ms |
 | `paraphrase-multilingual-MiniLM-L12-v2` | 0.255 | 0.316 | 0.738 | 135 | 2.4 ms |
 | `embeddinggemma-300m` | 0.424 | 0.472 | 0.930 | 3.7 | 5.8 ms |
+| `mDenseOn` | 0.455 | 0.473 | 0.897 | 8.5 | 7.9 ms |
 | **`jina-embeddings-v5-text-nano-retrieval`** | **0.517** | **0.505** | **0.952** | 9.5 | 4.7 ms |
 
 *Apple M5 Max CPU, `python -m experiments.probe_jina_v5_nano_es`; raw numbers in `experiments/results/jina_v5_nano_es.json`. The passages are long (hundreds of tokens), so passages/s understates throughput on short notes. vstash's Gemma backend does not add EmbeddingGemma's task prompts, which likely costs it some quality here.*

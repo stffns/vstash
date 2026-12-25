@@ -2,7 +2,9 @@
 
 Each model is loaded in a fresh process (memory is not shared between rows) and
 timed on the same synthetic Spanish text: a short query, and documents of about
-50, 200 and 500 words embedded 32 at a time, as ingestion does.
+50, 200 and 500 words embedded 32 at a time, as ingestion does. Every model runs
+on onnxruntime (CPU) inside its own process: MLX and a running ``vstash serve``
+are not used.
 
     python -m experiments.embed_speed [--models ...]
 
@@ -13,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import resource
 import statistics
@@ -76,7 +79,7 @@ def measure(model: str) -> dict:
     from vstash.embed import embed_query, embed_texts, get_embedding_dim
 
     t0 = time.perf_counter()
-    embed_query("hola", model)
+    embed_query("hola", model, backend="onnx")
     row: dict = {"model": model, "dim": get_embedding_dim(model)}
     row["load_s"] = round(time.perf_counter() - t0, 2)
 
@@ -84,7 +87,7 @@ def measure(model: str) -> dict:
     for i in range(100):
         query = _text(8, i)
         t0 = time.perf_counter()
-        embed_query(query, model)
+        embed_query(query, model, backend="onnx")
         lat.append((time.perf_counter() - t0) * 1e3)
     row["query_ms_p50"] = round(statistics.median(lat), 2)
     row["query_ms_p95"] = round(sorted(lat)[94], 2)
@@ -95,7 +98,7 @@ def measure(model: str) -> dict:
         runs = []
         for _ in range(3):
             t0 = time.perf_counter()
-            embed_texts(docs, model)
+            embed_texts(docs, model, backend="onnx")
             runs.append((time.perf_counter() - t0) * 1e3 / BATCH)
         row[f"doc_ms_{words}w"] = round(min(runs), 1)
     row["peak_mb_indexing"] = round(_rss_mb())
@@ -111,12 +114,15 @@ def main() -> None:
         print(json.dumps(measure(args.one)))
         return
     rows = []
+    # The daemon's own flag: embed in this process, never through `vstash serve`.
+    env = {**os.environ, "_VSTASH_IS_DAEMON": "1"}
     for model in args.models:
         done = subprocess.run(
             [sys.executable, "-m", "experiments.embed_speed", "--one", model],
             capture_output=True,
             text=True,
             check=True,
+            env=env,
         )
         rows.append(json.loads(done.stdout.splitlines()[-1]))
         print(rows[-1], flush=True)

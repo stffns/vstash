@@ -22,7 +22,8 @@ than the 128-token sliding window).
 
 By default the files (``onnx/model.onnx``, ``onnx/model.onnx_data``, ``tokenizer.json``) go where the
 vstash backend looks for them: ``~/.vstash/models/lightonai--mDenseOn@<revision>``,
-or under ``VSTASH_MODELS_DIR`` when that is set.
+or under ``VSTASH_MODELS_DIR`` when that is set. ``export`` puts them there only
+after the check passes, so a failed export leaves any earlier one in place.
 
     inputs : input_ids, attention_mask   int64 [batch, sequence], prefix included
     output : sentence_embedding          float32 [batch, 768], [CLS] pooled, L2-normalized
@@ -33,6 +34,7 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -42,6 +44,7 @@ REVISION = "a5fdb000f7a21da96c3bddde3a782ef777316df3"
 QUERY_PREFIX, DOCUMENT_PREFIX = "query: ", "document: "
 MAX_TOKENS = 8192
 OPSET, IR_VERSION = 18, 9
+FILES = ("onnx/model.onnx_data", "tokenizer.json", "onnx/model.onnx")
 
 TEXTS = [
     "Paris is the capital and most populous city of France.",
@@ -200,6 +203,20 @@ def check(source: str, out_dir: Path, tol: float) -> None:
         raise SystemExit("ONNX and PyTorch vectors differ")
 
 
+def export_checked(source: str, out_dir: Path, tol: float) -> None:
+    """Export and check in a staging directory; publish the files only if they pass."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # Inside out_dir: same filesystem, so each os.replace is atomic.
+    with tempfile.TemporaryDirectory(prefix=".export-", dir=out_dir) as tmp:
+        staging = Path(tmp)
+        export(source, staging)
+        check(source, staging, tol)
+        (out_dir / "onnx").mkdir(exist_ok=True)
+        for name in FILES:
+            os.replace(staging / name, out_dir / name)
+    print(f"published to {out_dir}")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("command", choices=["export", "check"])
@@ -208,8 +225,9 @@ def main() -> None:
     p.add_argument("--tol", type=float, default=1e-5, help="max 1 - cosine")
     a = p.parse_args()
     if a.command == "export":
-        export(a.source, a.out_dir)
-    check(a.source, a.out_dir, a.tol)
+        export_checked(a.source, a.out_dir, a.tol)
+    else:
+        check(a.source, a.out_dir, a.tol)
 
 
 if __name__ == "__main__":
