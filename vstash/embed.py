@@ -255,6 +255,9 @@ KNOWN_DIMS: dict[str, int] = {
     # Jina v5 text nano, retrieval adapter (239M, multilingual, CC BY-NC 4.0).
     # Asymmetric: queries and documents get different prefixes.
     "jinaai/jina-embeddings-v5-text-nano-retrieval": 768,
+    # LightOn mDenseOn (307M, Apache 2.0): en, es, fr, de, it, pt, sv, no, ar.
+    # Asymmetric prefixes, like Jina v5. ONNX weights are exported locally.
+    "lightonai/mDenseOn": 768,
 }
 
 # EmbeddingGemma ONNX config
@@ -620,6 +623,117 @@ def _jina_v5_query(text: str, model_name: str, _backend: BackendType) -> list[fl
 
 def _jina_v5_warmup(model_name: str, _backend: BackendType) -> None:
     _jina_v5_query("warmup", model_name, _backend)
+
+
+# ------------------------------------------------------------------ #
+# mDenseOn backend (ONNX Runtime direct, asymmetric prompts)           #
+# ------------------------------------------------------------------ #
+#
+# lightonai/mDenseOn embeds a query as "query: <text>" and a passage as
+# "document: <text>", so it needs its own backend for the same reason as
+# Jina v5. Two differences:
+#
+# * LightOn publishes PyTorch weights only. The ONNX file comes from
+#   ``experiments/export_mdenseon_onnx.py`` (cosine >= 0.99999 against the
+#   original), which writes to the directory this backend reads.
+# * The graph honours ``attention_mask``, so texts of different length can
+#   share a padded batch. They are sorted by length first, and a batch is
+#   capped by padded tokens: attention memory grows with length squared.
+
+_MDENSEON_MODEL = "lightonai/mDenseOn"
+_MDENSEON_REVISION = "a5fdb000f7a21da96c3bddde3a782ef777316df3"
+_MDENSEON_QUERY_PREFIX = "query: "
+_MDENSEON_DOCUMENT_PREFIX = "document: "
+_MDENSEON_MAX_TOKENS = 8192
+_MDENSEON_BATCH_SIZE = 16
+_MDENSEON_BATCH_TOKENS = 8192
+_MDENSEON_EXPORT_SCRIPT = (
+    "https://raw.githubusercontent.com/stffns/vstash/main/experiments/export_mdenseon_onnx.py"
+)
+
+_mdenseon_cache: tuple | None = None
+_mdenseon_lock = threading.Lock()
+
+
+def _is_mdenseon_model(model_name: str) -> bool:
+    """Check if the model name is LightOn's mDenseOn."""
+    return model_name == _MDENSEON_MODEL
+
+
+def _init_mdenseon() -> tuple:
+    """Lazily load the locally exported ONNX session + tokenizer."""
+    global _mdenseon_cache
+    if _mdenseon_cache is not None:
+        return _mdenseon_cache
+    with _mdenseon_lock:
+        if _mdenseon_cache is not None:
+            return _mdenseon_cache
+        local_dir = _local_model_dir(_MDENSEON_MODEL, _MDENSEON_REVISION)
+        onnx_path = os.path.join(local_dir, "onnx", "model.onnx")
+        tokenizer_path = os.path.join(local_dir, "tokenizer.json")
+        needed = (onnx_path, onnx_path + "_data", tokenizer_path)
+        if not all(os.path.isfile(p) for p in needed):
+            raise FileNotFoundError(
+                f"{_MDENSEON_MODEL} has no published ONNX weights and none were found in "
+                f"{local_dir}. Export them once (downloads 1.2 GB) with:\n"
+                f"  uv run {_MDENSEON_EXPORT_SCRIPT} export"
+            )
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
+        session = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
+        tokenizer = Tokenizer.from_file(tokenizer_path)
+        tokenizer.enable_truncation(max_length=_MDENSEON_MAX_TOKENS)
+        tokenizer.no_padding()
+        _mdenseon_cache = (session, tokenizer)
+        return _mdenseon_cache
+
+
+def _embed_mdenseon(texts: list[str], prefix: str) -> list[list[float]]:
+    """Embed ``texts`` with ``prefix`` prepended; output follows the input order."""
+    import numpy as np
+
+    if not texts:
+        return []
+    session, tokenizer = _init_mdenseon()
+    ids = [enc.ids for enc in tokenizer.encode_batch([prefix + t for t in texts])]
+
+    # Longest first, so the first text of a batch sets its padded width.
+    batches: list[list[int]] = []
+    for i in sorted(range(len(ids)), key=lambda i: -len(ids[i])):
+        if batches:
+            size = len(batches[-1]) + 1
+            width = len(ids[batches[-1][0]])
+            if size <= _MDENSEON_BATCH_SIZE and size * width <= _MDENSEON_BATCH_TOKENS:
+                batches[-1].append(i)
+                continue
+        batches.append([i])
+
+    out: list[list[float]] = [[] for _ in texts]
+    for batch in batches:
+        input_ids = np.zeros((len(batch), len(ids[batch[0]])), dtype=np.int64)
+        mask = np.zeros_like(input_ids)
+        for row, i in enumerate(batch):
+            input_ids[row, : len(ids[i])] = ids[i]
+            mask[row, : len(ids[i])] = 1
+        (embs,) = session.run(
+            ["sentence_embedding"], {"input_ids": input_ids, "attention_mask": mask}
+        )
+        for i, vec in zip(batch, embs.tolist(), strict=True):
+            out[i] = vec
+    return out
+
+
+def _mdenseon_batch(texts: list[str], _model: str, _backend: BackendType) -> list[list[float]]:
+    return _embed_mdenseon(texts, _MDENSEON_DOCUMENT_PREFIX)
+
+
+def _mdenseon_query(text: str, _model: str, _backend: BackendType) -> list[float]:
+    return _embed_mdenseon([text], _MDENSEON_QUERY_PREFIX)[0]
+
+
+def _mdenseon_warmup(_model: str, _backend: BackendType) -> None:
+    _embed_mdenseon(["warmup"], _MDENSEON_QUERY_PREFIX)
 
 
 # ------------------------------------------------------------------ #
@@ -1056,6 +1170,13 @@ _BUILTIN_BACKENDS: list[_BuiltinBackend] = [
         embed_batch=_jina_v5_batch,
         embed_query=_jina_v5_query,
         warmup=_jina_v5_warmup,
+    ),
+    _BuiltinBackend(
+        name="mdenseon",
+        matches=_is_mdenseon_model,
+        embed_batch=_mdenseon_batch,
+        embed_query=_mdenseon_query,
+        warmup=_mdenseon_warmup,
     ),
     _BuiltinBackend(
         name="hf_onnx",
