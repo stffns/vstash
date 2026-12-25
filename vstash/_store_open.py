@@ -65,4 +65,5 @@ def open_store_for_config(
         observability=cfg.observability,
         limits=cfg.limits,
         cache=cfg.cache,
+        fts_tokenizer=cfg.storage.fts_tokenizer,
     )

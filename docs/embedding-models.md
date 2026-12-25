@@ -28,8 +28,8 @@ vstash uses [FastEmbed](https://github.com/qdrant/fastembed) for local embedding
 | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | 384 | 50+ | ~600 chunks/s | Great |
 | `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` | 768 | 50+ | ~250 chunks/s | Excellent |
 | `intfloat/multilingual-e5-large` | 1024 | 100+ | ~100 chunks/s | Best |
-
 | `jinaai/jina-embeddings-v5-text-nano-retrieval` | 768 | multilingual | ~10 passages/s (long passages) | **Best measured on Spanish** |
+| `lightonai/mDenseOn` | 768 | en, es, fr, de, it, pt, sv, no, ar | about the same as Jina v5 nano | Excellent, Apache 2.0; below Jina v5 nano on Spanish passages |
 | `embeddinggemma-300m` | 768 | 100+ | ~4 passages/s (long passages) | Excellent |
 
 **Recommendation:** For **retrieval over a non-English memory** (Spanish measured), use `jinaai/jina-embeddings-v5-text-nano-retrieval`. On MTEB `SpanishPassageRetrievalS2P` (10 037 passages, 167 queries) it roughly doubles the default model:
@@ -39,6 +39,7 @@ vstash uses [FastEmbed](https://github.com/qdrant/fastembed) for local embedding
 | `BAAI/bge-small-en-v1.5` (default) | 0.252 | 0.279 | 0.563 | 31 | 2.8 ms |
 | `paraphrase-multilingual-MiniLM-L12-v2` | 0.255 | 0.316 | 0.738 | 135 | 2.4 ms |
 | `embeddinggemma-300m` | 0.424 | 0.472 | 0.930 | 3.7 | 5.8 ms |
+| `mDenseOn` | 0.455 | 0.473 | 0.897 | 8.5 | 7.9 ms |
 | **`jina-embeddings-v5-text-nano-retrieval`** | **0.517** | **0.505** | **0.952** | 9.5 | 4.7 ms |
 
 *Apple M5 Max CPU, `python -m experiments.probe_jina_v5_nano_es`; raw numbers in `experiments/results/jina_v5_nano_es.json`. The passages are long (hundreds of tokens), so passages/s understates throughput on short notes. vstash's Gemma backend does not add EmbeddingGemma's task prompts, which likely costs it some quality here.*
@@ -49,7 +50,40 @@ Things to know before switching to Jina v5 nano:
 - **Asymmetric prompts are handled for you**: queries are embedded as `Query: ...`, stored chunks as `Document: ...` (also through the `vstash serve --warm` daemon).
 - **Runs on onnxruntime + tokenizers**, no torch and no `trust_remote_code`. First use downloads ~850 MB (pinned revision) to `~/.vstash/models/` (`VSTASH_MODELS_DIR` overrides).
 - **Hybrid does not help it**: on the Spanish set, adding FTS5 cost 0.012 NDCG@10, while it lifts the weaker models. Consider `retrieval_mode="vec_only"` if your own queries agree.
-- **Recalibrate relevance tiers**: `relevance_tier` / `min_relevance` thresholds are calibrated on BGE-small.
+- **Relevance tiers are calibrated for it** (`high_max` 0.803 / `medium_max` 0.857, from `experiments/calibrate_relevance_tiers.py`); override with `[relevance]` for your own corpus.
+
+### mDenseOn: multilingual under Apache 2.0
+
+`lightonai/mDenseOn` (307M parameters, trained on nine languages) is the option when Jina's non-commercial license is a problem; for personal use Jina v5 nano still ranks Spanish passages better. Against the default model, on NanoBEIR SciFact + NFCorpus translated to each language (100 queries, hybrid search):
+
+| Language | `bge-small-en-v1.5` | `mDenseOn` | Difference (95% CI) |
+|---|---|---|---|
+| German | 0.389 | **0.530** | +0.142 [+0.082, +0.205] |
+| Spanish | 0.451 | **0.557** | +0.106 [+0.058, +0.158] |
+| French | 0.473 | **0.567** | +0.095 [+0.050, +0.144] |
+| Portuguese | 0.472 | **0.567** | +0.095 [+0.046, +0.145] |
+| English | 0.573 | 0.583 | +0.010 [-0.020, +0.042] |
+
+*NDCG@10, `python -m experiments.multilingual_nanobeir --report`. The translations are machine-made and published by LightOn, which also trained mDenseOn, so this checks language coverage; it is not an independent ranking.*
+
+**Setup.** LightOn publishes PyTorch weights only. Export them to ONNX once (downloads 1.2 GB, checks the result against the original and writes to `~/.vstash/models/`), then re-embed:
+
+```bash
+uv run https://raw.githubusercontent.com/stffns/vstash/main/experiments/export_mdenseon_onnx.py export
+vstash reindex --model lightonai/mDenseOn
+```
+
+Then set `model = "lightonai/mDenseOn"` under `[embeddings]` in `vstash.toml`.
+
+**Cost** on an Apple M5 Max CPU (`python -m experiments.embed_speed`):
+
+| Model | query p50 | 50-word note | 500-word text | peak memory, search / indexing |
+|---|---|---|---|---|
+| `bge-small-en-v1.5` | 2.4 ms | 4.9 ms | 34 ms | 0.3 / 0.4 GB |
+| `jina-embeddings-v5-text-nano-retrieval` | 5.6 ms | 7.5 ms | 81 ms | 0.8 / 1.8 GB |
+| `mDenseOn` | 6.7 ms | 8.5 ms | 84 ms | 0.9 / 2.4 GB |
+
+Vectors take twice the space of the default model (768 dimensions). The `query: ` / `document: ` prefixes are added for you, and relevance tiers are calibrated (`high_max` 0.698 / `medium_max` 0.727; stricter values that also catch off-topic questions are in `experiments/results/relevance_tiers_calibration.md`).
 
 For **general-purpose** multilingual corpora where ingest speed matters more than retrieval quality, `paraphrase-multilingual-MiniLM-L12-v2` keeps the 384 dimensions of the default model and embeds ~4x faster than it on long passages. On Spanish retrieval its dense NDCG@10 only matches the English default (0.255 vs 0.252) but its Recall@100 is clearly higher (0.738 vs 0.563), and through the hybrid pipeline it is ahead (0.316 vs 0.279).
 
@@ -94,7 +128,7 @@ Then re-embed your existing chunks:
 vstash reindex
 ```
 
-The `reindex` command drops and recreates the vector index with the new model's dimensions, re-embeds all chunks in batches, and shows a progress bar. Text, metadata, and FTS index are preserved.
+The `reindex` command drops and recreates the vector index with the new model's dimensions, re-embeds all chunks in batches, and shows a progress bar. Text, metadata, and FTS index are preserved. For languages with accents, also switch the keyword index: see [`fts_tokenizer`](configuration.md#keyword-search-with-accents-fts_tokenizer).
 
 Options:
 
