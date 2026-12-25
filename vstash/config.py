@@ -23,6 +23,16 @@ except ImportError:  # Python 3.10
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
+# Mirrors ``vstash.store._common.FTS_TOKENIZERS`` (the store imports this
+# module, so it cannot be imported from there); a test keeps them equal.
+FtsTokenizer = Literal[
+    "porter ascii",
+    "porter unicode61 remove_diacritics 2",
+    "unicode61 remove_diacritics 2",
+    "trigram remove_diacritics 1",
+]
+
+
 class InferenceConfig(BaseModel):
     """Inference backend selection."""
 
@@ -140,6 +150,16 @@ class StorageConfig(BaseModel):
             "Vector search backend: 'sqlite-vec' (default, exact), "
             "'snapvec' (flat compressed ANN), "
             "'snapvec-ivfpq' (IVF + residual PQ with fp16 rerank, >=50K chunks)"
+        ),
+    )
+    fts_tokenizer: FtsTokenizer | None = Field(
+        default=None,
+        description=(
+            "FTS5 tokenizer for the keyword index. None = keep the index's own "
+            "tokenizer, or 'porter ascii' for a new database. "
+            "'porter unicode61 remove_diacritics 2' folds case and accents, so "
+            "'reunion' finds 'reunión'. Applies when the index is created; "
+            "switch an existing one with ``vstash rebuild-fts``."
         ),
     )
     snapvec_bits: int = Field(

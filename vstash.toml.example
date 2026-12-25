@@ -36,6 +36,9 @@ top_k = 5        # chunks retrieved per query
 [storage]
 # Path to the vstash database file
 db_path = "~/.vstash/memory.db"
+# Keyword search that ignores accents and case ("reunion" finds "reunión").
+# Existing database: run `vstash rebuild-fts` after setting it.
+# fts_tokenizer = "porter unicode61 remove_diacritics 2"
 
 # Local judge around `vstash ask` (pip install 'vstash[judge]'): a small decision model
 # (Liquid AI's open d1) checks whether memory holds the answer before calling the LLM,

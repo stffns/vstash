@@ -64,7 +64,7 @@ from ._common import (
 )
 from ._index import _IndexBackendMixin
 from ._integrity import _IntegrityMixin
-from ._schema import _SchemaManagerMixin
+from ._schema import _current_fastembed_version, _SchemaManagerMixin
 from ._search import _SearchEngineMixin
 
 # Public + re-export surface of ``vstash.store``. Several modules and tests
@@ -234,6 +234,11 @@ class VstashStore(_IndexBackendMixin, _IntegrityMixin, _SchemaManagerMixin, _Sea
         with self._cache_lock:
             self._cache_epoch += 1
             self._query_cache.clear()
+
+    @property
+    def fts_tokenizer(self) -> str:
+        """FTS5 tokenizer the keyword index was really built with."""
+        return self._fts_tokenizer
 
     @property
     def last_best_distance(self) -> float:
@@ -2494,6 +2499,7 @@ class VstashStore(_IndexBackendMixin, _IntegrityMixin, _SchemaManagerMixin, _Sea
         new_dim: int,
         batch_size: int = 256,
         progress_cb: Callable[[int, int], None] | None = None,
+        model_name: str | None = None,
     ) -> int:
         """Re-embed all chunks with a new embedding model.
 
@@ -2507,6 +2513,10 @@ class VstashStore(_IndexBackendMixin, _IntegrityMixin, _SchemaManagerMixin, _Sea
             batch_size: Number of chunks to embed per batch.
             progress_cb: Optional callback ``(processed, total)`` for
                 progress reporting.
+            model_name: Name of the new model. When given, it is recorded
+                (with the fastembed version) in the same transaction, so
+                ``check_embedding_drift`` compares against the model the
+                vectors really come from.
 
         Returns:
             Number of chunks re-embedded.
@@ -2556,6 +2566,18 @@ class VstashStore(_IndexBackendMixin, _IntegrityMixin, _SchemaManagerMixin, _Sea
                     [_USAGE_PRIOR_GENERATION_KEY],
                 )
                 self._usage_prior_cache = None
+
+                if model_name is not None:
+                    self._conn.executemany(
+                        "INSERT INTO store_meta (key, value, updated_at) "
+                        "VALUES (?, ?, datetime('now')) "
+                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
+                        "updated_at = excluded.updated_at",
+                        [
+                            ("embedding_model", model_name),
+                            ("fastembed_version", _current_fastembed_version()),
+                        ],
+                    )
 
                 # Drop and recreate vec_chunks with new dimensions
                 self._conn.execute("DROP TABLE IF EXISTS vec_chunks")

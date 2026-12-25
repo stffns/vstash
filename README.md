@@ -107,6 +107,7 @@ vstash stats                 Memory statistics
 vstash forget <file>         Remove a document
 vstash retrain               Fine-tune embeddings on your data
 vstash reindex               Re-embed with a new model
+vstash rebuild-fts           Switch the keyword tokenizer (accents)
 vstash watch <dir>           Auto-ingest on file changes
 vstash serve                 Web UI on localhost
 vstash check [--repair]      Integrity check and repair

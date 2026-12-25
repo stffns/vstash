@@ -4,6 +4,15 @@ All notable changes to vstash are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Accent-insensitive keyword search from the config and the CLI.**  `[storage] fts_tokenizer` picks the FTS5 tokenizer of a new database on every surface (CLI, MCP, web, SDK, journal), and `vstash rebuild-fts [--tokenizer ...]` switches an existing one without re-embedding.  With `porter unicode61 remove_diacritics 2`, "reunion" and "REUNIÓN" find "reunión"; the default `porter ascii` finds neither.  Before, both were reachable only from Python (`VstashStore(fts_tokenizer=...)`, `rebuild_fts`).  Default unchanged.  `VstashStore.fts_tokenizer` exposes the tokenizer in use and `vstash config` shows the setting.
+
+### Fixed
+
+- The fastembed drift warning on the multilingual models fired on any version change (0.9.1 -> 0.10.0) and asked for a reindex that was not needed.  It now fires only when the versions sit on different sides of 0.5.2, where the pooling changed, or cannot be parsed.
+- `vstash reindex` did not record the new model, so the "embedding model mismatch, run `vstash reindex`" warning stayed after following it.  `VstashStore.reindex(model_name=...)` now stores the model and fastembed version in the same transaction.
+
 ## [0.40.0] - 2026-11-18
 
 ### Added

@@ -56,6 +56,7 @@ def _ivfpq_config(db_path: str) -> VstashConfig:
             ivfpq_K=128,
             ivfpq_rerank_candidates=32,
             ivfpq_nprobe=4,
+            fts_tokenizer="unicode61 remove_diacritics 2",
         ),
         observability=ObservabilityConfig(slow_query_ms=42.0, auto_miss_hint=False),
         limits=LimitsConfig(max_top_k=42),
@@ -81,6 +82,7 @@ class TestOpenStoreForConfig:
             assert store._ivfpq_K == 128
             assert store._ivfpq_rerank_candidates == 32
             assert store._ivfpq_nprobe == 4
+            assert store.fts_tokenizer == "unicode61 remove_diacritics 2"
             # Observability / limits / cache
             assert store._observability.slow_query_ms == 42.0
             assert store._observability.auto_miss_hint is False
