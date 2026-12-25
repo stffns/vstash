@@ -53,6 +53,23 @@ class TestRegistry:
         assert all(relevance_tier(d, t) == "high" for d in (0.49, 0.52, 0.56))
         assert relevance_tier(0.56) == "low"
 
+    def test_mdenseon_good_answers_not_low(self) -> None:
+        # Cross-lingual matches on short notes sit around 0.5-0.65, "low" for BGE.
+        t = relevance_thresholds("lightonai/mDenseOn")
+        assert relevance_tier(0.6) == "low"
+        assert relevance_tier(0.6, t) == "high"
+        assert relevance_tier(0.8, t) == "low"
+
+    @pytest.mark.parametrize(
+        "alias", ["google/embeddinggemma-300m", "onnx-community/embeddinggemma-300m-ONNX"]
+    )
+    def test_gemma_aliases_share_the_calibration(self, alias: str) -> None:
+        from vstash.embed import _is_gemma_model
+
+        assert _is_gemma_model(alias)
+        assert relevance_thresholds(alias) == relevance_thresholds("embeddinggemma-300m")
+        assert relevance_thresholds(alias) != relevance_thresholds(None)
+
     def test_registry_entries_are_ordered(self) -> None:
         for model, t in MODEL_RELEVANCE_THRESHOLDS.items():
             assert 0 < t.high_max <= t.medium_max <= 2, model

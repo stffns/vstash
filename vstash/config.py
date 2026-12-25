@@ -93,6 +93,8 @@ class EmbeddingsConfig(BaseModel):
       - ``intfloat/multilingual-e5-large`` (1024 dims, 100+ languages, highest quality)
       - ``jinaai/jina-embeddings-v5-text-nano-retrieval`` (768 dims, multilingual,
         best measured on Spanish retrieval; CC BY-NC 4.0)
+      - ``lightonai/mDenseOn`` (768 dims, 9 languages, Apache 2.0; needs a one-time
+        ONNX export, see ``docs/embedding-models.md``)
 
     **Tip**: For multilingual corpora, set
     ``model = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"``

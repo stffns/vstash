@@ -44,6 +44,17 @@
       "corpus_embed_s": 2688.9,
       "passages_per_s": 3.7,
       "query_embed_p50_ms": 5.76
+    },
+    {
+      "model": "lightonai/mDenseOn",
+      "dim": 768,
+      "dense_ndcg@10": 0.4551,
+      "dense_recall@100": 0.8966,
+      "hybrid_ndcg@10": 0.4731,
+      "hybrid_recall@10": 0.5007,
+      "corpus_embed_s": 1182.9,
+      "passages_per_s": 8.5,
+      "query_embed_p50_ms": 7.94
     }
   ]
 }

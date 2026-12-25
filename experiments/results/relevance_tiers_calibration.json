@@ -218,6 +218,60 @@
           0.7858
         ]
       }
+    },
+    "lightonai/mDenseOn": {
+      "scifact": {
+        "m_ans": 0.4056,
+        "m_off": 0.6771,
+        "high_max": 0.739,
+        "medium_max": 0.7741,
+        "answerable_in_high": 1.0,
+        "answerable_in_high_or_medium": 1.0,
+        "off_domain_low": 0.0,
+        "answerable_p10_p50_p90": [
+          0.3077,
+          0.4056,
+          0.5149
+        ],
+        "off_domain_p10_p50_p90": [
+          0.6304,
+          0.6771,
+          0.7112
+        ]
+      },
+      "scifact_holdout": {
+        "n_answerable": 255,
+        "n_unanswerable": 554,
+        "answerable_p10_p50_p90": [
+          0.3177,
+          0.4059,
+          0.528
+        ],
+        "unanswerable_p10_p50_p90": [
+          0.3908,
+          0.4773,
+          0.5453
+        ]
+      },
+      "s2p": {
+        "m_ans": 0.4169,
+        "m_off": 0.6455,
+        "high_max": 0.6976,
+        "medium_max": 0.7272,
+        "answerable_in_high": 1.0,
+        "answerable_in_high_or_medium": 1.0,
+        "off_domain_low": 0.017,
+        "answerable_p10_p50_p90": [
+          0.3584,
+          0.4169,
+          0.4772
+        ],
+        "off_domain_p10_p50_p90": [
+          0.5517,
+          0.6455,
+          0.6964
+        ]
+      }
     }
   }
 }
