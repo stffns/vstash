@@ -97,7 +97,9 @@ Data:
 and
 [bootstrap](https://github.com/stffns/vstash/blob/main/experiments/results/paired_bootstrap_v3_vs_base.json).
 Reproduce with
-`python -m experiments.beir_benchmark --no-chroma --model Stffens/bge-small-rrf-v3`.
+`python -m experiments.beir_benchmark --no-chroma --device cpu --model Stffens/bge-small-rrf-v3`
+(`--device cpu` selects the `sentence-transformers` encoder these scores
+were measured with).
 Full H-R9 ablation (temperature / volume sweep that produced the
 v3 config) in
 [experiments/retrain_roadmap.md](https://github.com/stffns/vstash/blob/main/experiments/retrain_roadmap.md).
