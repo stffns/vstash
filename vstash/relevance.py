@@ -55,6 +55,18 @@ MODEL_RELEVANCE_THRESHOLDS: dict[str, RelevanceThresholds] = {
 }
 
 
+def _calibration_key(model: str | None) -> str:
+    """Registry key for ``model``: every EmbeddingGemma alias shares one entry.
+
+    Same rule as ``vstash.embed._is_gemma_model``, which routes all of them to
+    one backend (repeated here because this module imports nothing from vstash).
+    """
+    name = model or ""
+    if "embeddinggemma" in name.lower().replace("-", "").replace("_", ""):
+        return "embeddinggemma-300m"
+    return name
+
+
 def relevance_thresholds(
     model: str | None = None,
     *,
@@ -69,7 +81,7 @@ def relevance_thresholds(
     Raises:
         ValueError: The resulting bounds are not ``0 < high_max <= medium_max <= 2``.
     """
-    base = MODEL_RELEVANCE_THRESHOLDS.get(model or "", DEFAULT_RELEVANCE_THRESHOLDS)
+    base = MODEL_RELEVANCE_THRESHOLDS.get(_calibration_key(model), DEFAULT_RELEVANCE_THRESHOLDS)
     out = RelevanceThresholds(
         base.high_max if high_max is None else float(high_max),
         base.medium_max if medium_max is None else float(medium_max),

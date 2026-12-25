@@ -60,6 +60,16 @@ class TestRegistry:
         assert relevance_tier(0.6, t) == "high"
         assert relevance_tier(0.8, t) == "low"
 
+    @pytest.mark.parametrize(
+        "alias", ["google/embeddinggemma-300m", "onnx-community/embeddinggemma-300m-ONNX"]
+    )
+    def test_gemma_aliases_share_the_calibration(self, alias: str) -> None:
+        from vstash.embed import _is_gemma_model
+
+        assert _is_gemma_model(alias)
+        assert relevance_thresholds(alias) == relevance_thresholds("embeddinggemma-300m")
+        assert relevance_thresholds(alias) != relevance_thresholds(None)
+
     def test_registry_entries_are_ordered(self) -> None:
         for model, t in MODEL_RELEVANCE_THRESHOLDS.items():
             assert 0 < t.high_max <= t.medium_max <= 2, model
