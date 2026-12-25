@@ -287,6 +287,7 @@ The frequency+decay scoring pipeline was removed in v0.18.0 (replaced by the sim
 | `db_path` | string | `"~/.vstash/memory.db"` | Path to SQLite database file |
 | `vector_backend` | string | `"sqlite-vec"` | `"sqlite-vec"` (default) or `"snapvec"` (compressed ANN) |
 | `snapvec_bits` | int | `4` | Quantization bits for snapvec (2, 3, or 4) |
+| `fts_tokenizer` | string | not set | Keyword-index tokenizer (see below). Not set = keep the index's own, or `"porter ascii"` for a new database |
 
 ```toml
 [storage]
@@ -296,6 +297,31 @@ vector_backend = "sqlite-vec"  # or "snapvec" for compressed ANN
 ```
 
 > **snapvec** uses PolarQuant compression for ~8x smaller vector storage at slightly reduced recall. Install with `pip install vstash[snapvec]`. sqlite-vec is the correct default for most users.
+
+### Keyword search with accents (`fts_tokenizer`)
+
+The default tokenizer, `porter ascii`, does not fold accents: "reunion" does not find "reunión", and neither does "REUNIÓN". For Spanish, or any language with accents, use:
+
+```toml
+[storage]
+fts_tokenizer = "porter unicode61 remove_diacritics 2"
+```
+
+| Value | Behaviour |
+|-------|-----------|
+| `porter ascii` | English stemming, ASCII-only case folding |
+| `porter unicode61 remove_diacritics 2` | English stemming, folds case and accents |
+| `unicode61 remove_diacritics 2` | Folds case and accents, no stemming |
+| `trigram remove_diacritics 1` | Substring matching, any language |
+
+The setting applies when a database is created. To switch an existing one, run:
+
+```bash
+vstash rebuild-fts                                                    # value from vstash.toml
+vstash rebuild-fts --tokenizer "porter unicode61 remove_diacritics 2"  # or explicit
+```
+
+This rebuilds only the keyword index from the stored text; vectors are not recomputed. Until you run it, vstash keeps using the old index and logs a warning.
 
 ---
 

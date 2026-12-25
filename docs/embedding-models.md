@@ -128,7 +128,7 @@ Then re-embed your existing chunks:
 vstash reindex
 ```
 
-The `reindex` command drops and recreates the vector index with the new model's dimensions, re-embeds all chunks in batches, and shows a progress bar. Text, metadata, and FTS index are preserved.
+The `reindex` command drops and recreates the vector index with the new model's dimensions, re-embeds all chunks in batches, and shows a progress bar. Text, metadata, and FTS index are preserved. For languages with accents, also switch the keyword index: see [`fts_tokenizer`](configuration.md#keyword-search-with-accents-fts_tokenizer).
 
 Options:
 

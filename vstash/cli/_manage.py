@@ -1,5 +1,5 @@
 """``vstash`` lifecycle / maintenance commands (#284): forget, update, compact,
-check, config, reindex, watch, serve.
+check, config, reindex, rebuild-fts, watch, serve.
 
 Imported by ``vstash/cli/__init__.py`` so the ``@app.command()`` decorators
 register on the shared Typer ``app``.
@@ -10,12 +10,14 @@ from __future__ import annotations
 from pathlib import Path
 
 import typer
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
 from .._store_open import open_store_for_config
 from ..config import load_config
 from ..embed import warmup
+from ..store import FTS_TOKENIZERS
 from ._app import (
     _get_store,
     _profile_from_ctx,
@@ -345,6 +347,8 @@ def show_config(ctx: typer.Context) -> None:
             f"[bold]Chunk overlap:[/bold] {cfg.chunking.overlap} tokens\n"
             f"[bold]Top-k retrieval:[/bold] {cfg.chunking.top_k}\n"
             f"[bold]Database:[/bold] {cfg.storage.db_path}\n"
+            f"[bold]Keyword tokenizer:[/bold] "
+            f"{cfg.storage.fts_tokenizer or 'not set (keeps the index as it is)'}\n"
             f"[bold]Cerebras key:[/bold] {'set ✓' if cfg.cerebras_api_key else 'not set ✗'}\n"
             f"[bold]OpenAI key:[/bold] {'set ✓' if cfg.openai_api_key else 'not set ✗'}",
             title="[bold cyan]vstash Config[/bold cyan]",
@@ -426,12 +430,65 @@ def reindex(
                 new_dim=new_dim,
                 batch_size=batch_size,
                 progress_cb=_progress,
+                model_name=target_model,
             )
 
         console.print(
             f"[bold green]Done![/bold green] Re-embedded {count} chunks "
             f"with {target_model} ({new_dim} dims)"
         )
+
+
+# ------------------------------------------------------------------ #
+# vstash rebuild-fts                                                   #
+# ------------------------------------------------------------------ #
+
+
+@app.command(name="rebuild-fts")
+def rebuild_fts(
+    ctx: typer.Context,
+    tokenizer: str | None = typer.Option(
+        None,
+        "--tokenizer",
+        "-t",
+        help=(
+            "FTS5 tokenizer (default: [storage] fts_tokenizer in vstash.toml). "
+            "'porter unicode61 remove_diacritics 2' ignores accents and case."
+        ),
+    ),
+) -> None:
+    """Rebuild the keyword index with another tokenizer (no re-embedding).
+
+    Use this so keyword search ignores accents ('reunion' finds 'reunión').
+    Documents, vectors and metadata are untouched, and a failure leaves the
+    previous index in place.
+    """
+    cfg = load_config()
+    target = tokenizer or cfg.storage.fts_tokenizer
+    options = "\n".join(f"  {name}" for name in sorted(FTS_TOKENIZERS))
+    if target is None:
+        console.print(
+            "[red]No tokenizer given.[/red] Pass --tokenizer or set "
+            f"fts_tokenizer under \\[storage] in vstash.toml. Options:\n{options}"
+        )
+        raise typer.Exit(code=2)
+    if target not in FTS_TOKENIZERS:
+        console.print(f"[red]Unknown tokenizer:[/red] {escape(target)}. Options:\n{options}")
+        raise typer.Exit(code=2)
+
+    # Open with the index's own tokenizer: asking for the new one here would
+    # log the "run rebuild-fts" warning while doing exactly that.
+    storage = cfg.storage.model_copy(update={"fts_tokenizer": None})
+    _cfg, store = _get_store(
+        cfg.model_copy(update={"storage": storage}), profile=_profile_from_ctx(ctx)
+    )
+    with store:
+        previous = store.fts_tokenizer
+        if previous == target:
+            console.print(f"Keyword index already uses [cyan]{target}[/cyan]. Nothing to do.")
+            return
+        store.rebuild_fts(target)
+    console.print(f"[bold green]Done![/bold green] Keyword index: {previous} -> {target}")
 
 
 # ------------------------------------------------------------------ #

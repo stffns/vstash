@@ -21,6 +21,31 @@ from ._common import FTS_TOKENIZERS, KNOWN_SCHEMA_VERSIONS, SCHEMA_VERSION
 
 logger = logging.getLogger(__name__)
 
+# fastembed release in which the multilingual models moved from CLS to mean
+# pooling. Only vectors from different sides of it are incompatible.
+_FASTEMBED_POOLING_CHANGE = (0, 5, 2)
+
+
+def _current_fastembed_version() -> str:
+    """Installed fastembed version, or ``"unknown"`` (best-effort)."""
+    try:
+        import fastembed
+
+        return str(fastembed.__version__)
+    except Exception:
+        return "unknown"
+
+
+def _uses_mean_pooling(fastembed_version: str) -> bool | None:
+    """Whether that fastembed mean-pools the multilingual models.
+
+    Returns ``None`` when the version cannot be parsed.
+    """
+    match = re.match(r"(\d+)\.(\d+)(?:\.(\d+))?", fastembed_version)
+    if match is None:
+        return None
+    return tuple(int(part or 0) for part in match.groups()) >= _FASTEMBED_POOLING_CHANGE
+
 
 class _SchemaManagerMixin:
     """DDL creation, schema-version migration, and ``store_meta`` key/value access."""
@@ -237,7 +262,8 @@ class _SchemaManagerMixin:
         if warn and requested is not None and requested != actual:
             logger.warning(
                 "fts_tokenizer=%r requested but %s was indexed with %r; keeping the "
-                "existing index. Call VstashStore.rebuild_fts(%r) to switch.",
+                "existing index. Run `vstash rebuild-fts` or call "
+                "VstashStore.rebuild_fts(%r) to switch.",
                 requested,
                 self.db_path,
                 actual,
@@ -637,14 +663,7 @@ class _SchemaManagerMixin:
         """
         stored_model = self.get_meta("embedding_model")
         stored_fastembed = self.get_meta("fastembed_version")
-
-        # Detect current fastembed version (best-effort)
-        try:
-            import fastembed
-
-            current_fastembed = fastembed.__version__
-        except Exception:
-            current_fastembed = "unknown"
+        current_fastembed = _current_fastembed_version()
 
         if stored_model is None:
             # First time seeing metadata — claim the DB with the current
@@ -662,9 +681,10 @@ class _SchemaManagerMixin:
                 f"config to '{stored_model}'."
             )
 
-        # Same model name, but fastembed version changed AND the model
-        # is one of the known-affected ones (multilingual variants that
-        # switched from CLS pooling to mean pooling in fastembed 0.5.2+).
+        # Same model name, but the fastembed version changed across the
+        # pooling switch AND the model is one of the affected multilingual
+        # variants. Upgrades on the same side of it (0.9 -> 0.10) produce the
+        # same vectors; an unparseable version still warns, to be safe.
         _POOLING_DRIFT_MODELS = {
             "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
             "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
@@ -673,6 +693,10 @@ class _SchemaManagerMixin:
             current_model in _POOLING_DRIFT_MODELS
             and stored_fastembed is not None
             and stored_fastembed != current_fastembed
+            and (
+                (stored_pooling := _uses_mean_pooling(stored_fastembed)) is None
+                or stored_pooling != _uses_mean_pooling(current_fastembed)
+            )
         ):
             return (
                 f"fastembed version changed from {stored_fastembed} to "
