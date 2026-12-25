@@ -28,8 +28,14 @@ A 33M-parameter (384-dim) English embedding model, fine-tuned from
 using [vstash](https://github.com/stffns/vstash)'s self-supervised
 hybrid-retrieval disagreement signal.
 
-**Same size and speed as the base model. Higher retrieval quality
-on all three BEIR datasets it was trained on.**
+**Same size and speed as the base model. Higher NDCG@10 on the three
+BEIR datasets it was trained on; no significant change on the two it
+was not.**
+
+> **Correction.** Earlier versions of this card reported macro NDCG@10
+> 0.6405 and 5/5 wins vs ColBERTv2. That evaluation used a corpus with
+> only the relevant documents and no distractors. The numbers below are
+> on the full BEIR corpora.
 
 ## What changed vs v2
 
@@ -48,60 +54,50 @@ on all three BEIR datasets it was trained on.**
 
 ## Eval numbers
 
-Evaluated on the full 5-dataset BEIR cut (SciFact, NFCorpus,
-SciDocs, FiQA, ArguAna) with vstash's production retrieval
-pipeline (RRF hybrid + adaptive weights + doc-level dedup, wide
-top-100 candidate pool). Both v2 and v3 re-evaluated under the
-same pipeline for an apples-to-apples comparison.
+NDCG@10 on the full corpora of five BEIR datasets with vstash's
+production search pipeline (hybrid RRF + adaptive weights + MMR),
+vstash 0.35. Base, v2 and v3 use the same pipeline. BM25 and ColBERTv2
+are published numbers, not our runs.
 
-### Absolute NDCG@10 vs BM25, ColBERTv2, and previous releases
+| Dataset   | BM25  | ColBERTv2 | Base   | v2         | **v3**     |
+|-----------|-------|-----------|--------|------------|------------|
+| SciFact † | 0.665 | 0.693     | 0.7251 | 0.7438     | **0.7705** |
+| NFCorpus † | 0.325 | 0.344    | 0.3591 | **0.4090** | 0.3755     |
+| FiQA †    | 0.236 | 0.356     | 0.3917 | 0.3767     | **0.4648** |
+| SciDocs   | 0.158 | 0.154     | 0.1945 | **0.1969** | 0.1954     |
+| ArguAna   | 0.315 | **0.463** | 0.4367 | 0.4400     | 0.4318     |
+| **macro** | 0.340 | 0.402     | 0.4214 | 0.4333     | **0.4476** |
 
-| Dataset  | BM25  | ColBERTv2 | Base   | v2      | **v3**    |
-|----------|-------|-----------|--------|---------|-----------|
-| SciFact  | 0.665 | 0.693     | 0.9082 | 0.9107  | **0.9361** |
-| NFCorpus | 0.325 | 0.344     | 0.3674 | **0.4325** | 0.3927   |
-| SciDocs  | 0.158 | 0.154     | 0.3637 | 0.3676  | **0.3693** |
-| FiQA     | 0.236 | 0.356     | 0.6509 | 0.6541  | **0.7506** |
-| ArguAna  | 0.315 | 0.463     | 0.7686 | 0.7579  | 0.7540   |
-| **macro** | -    | -         | 0.6118 | 0.6246  | **0.6405** |
+† **Trained on the test queries.** v2 and v3 were trained with the same
+BEIR test queries and relevance labels used for this evaluation. Their
+scores on these three datasets are optimistic and not comparable with
+systems that never saw those queries, such as ColBERTv2.
 
-### Wins vs ColBERTv2
+Base, v2 and v3 all score above the published ColBERTv2 on 4 of 5
+datasets and below it on ArguAna.
 
-Both v2 and v3 beat ColBERTv2 on **5/5 BEIR datasets** under this
-pipeline. v3 improves macro by +1.6 absolute NDCG@10 over v2
-(+2.6% relative).
+### v3 vs base (paired bootstrap, B=1000)
 
-### v3 vs v2, dataset by dataset
+| Dataset   | v3 - base | 95% CI             | Significant |
+|-----------|-----------|--------------------|-------------|
+| SciFact † | +0.0453   | [+0.0251, +0.0689] | yes |
+| NFCorpus † | +0.0165  | [+0.0048, +0.0278] | yes |
+| FiQA †    | +0.0731   | [+0.0556, +0.0909] | yes |
+| SciDocs   | +0.0009   | [-0.0041, +0.0061] | no |
+| ArguAna   | -0.0049   | [-0.0120, +0.0030] | no |
+| **macro** | +0.0262   | [+0.0203, +0.0325] | yes |
 
-| Dataset  | v2      | v3      | Winner | Note                                       |
-|----------|---------|---------|--------|--------------------------------------------|
-| SciFact  | 0.9107  | 0.9361  | v3     | +0.025 absolute                            |
-| FiQA     | 0.6541  | 0.7506  | v3     | +0.097 absolute (the big v3 win)           |
-| SciDocs  | 0.3676  | 0.3693  | v3     | within noise                               |
-| NFCorpus | 0.4325  | 0.3927  | v2     | v2 retains the advantage (-0.040 in v3)    |
-| ArguAna  | 0.7579  | 0.7540  | v2     | within noise                               |
+**When to use it.** v3 has the highest macro of the three, led by FiQA
+and SciFact. v2 is ahead on NFCorpus (keyword-heavy biomedical text).
+On data unlike the training datasets, expect results close to the base
+model, and measure on your own queries before switching.
 
-**Use v3 by default**: it wins or ties on 3/5 datasets, the macro
-is cleanly higher, and the FiQA improvement is substantial (+14%
-absolute relative to the base). **v2 remains the better pick when
-NFCorpus-style retrieval dominates your workload** (keyword-heavy
-medical / biomedical corpora).
-
-### Supporting metrics
-
-v3's candidate-set health (Recall@100) and head quality (NDCG@3)
-also improve across the board on datasets where the overall
-NDCG@10 went up:
-
-- FiQA Recall@100: 0.9188 (v2) -> 0.9867 (v3)
-- SciFact NDCG@3: 0.8976 (v2) -> 0.9265 (v3)
-
-Full metrics JSON at
-[experiments/results/v2_v3_head_to_head.json](https://github.com/stffns/vstash/blob/main/experiments/results/v2_v3_head_to_head.json).
-
-Reproduce the comparison with `python -m experiments.v2_v3_head_to_head`
-or the Colab notebook
-[`experiments/v2_v3_head_to_head.ipynb`](https://github.com/stffns/vstash/blob/main/experiments/v2_v3_head_to_head.ipynb).
+Data:
+[per-query scores](https://github.com/stffns/vstash/blob/main/experiments/results/beir_perquery_Stffens_bge-small-rrf-v3.json)
+and
+[bootstrap](https://github.com/stffns/vstash/blob/main/experiments/results/paired_bootstrap_v3_vs_base.json).
+Reproduce with
+`python -m experiments.beir_benchmark --no-chroma --model Stffens/bge-small-rrf-v3`.
 Full H-R9 ablation (temperature / volume sweep that produced the
 v3 config) in
 [experiments/retrain_roadmap.md](https://github.com/stffns/vstash/blob/main/experiments/retrain_roadmap.md).
@@ -153,8 +149,9 @@ vstash retrain-multi \
 
 1. Ingest SciFact (5183 docs), NFCorpus (3633), FiQA (57638) into
    separate vstash stores.
-2. Sample training queries from BEIR `queries.jsonl` + qrels (v5
-   labeled-query recipe).
+2. Take training queries from BEIR `queries.jsonl` + the **test**
+   qrels (v5 labeled-query recipe). These are also the evaluation
+   queries; see the note under the results table.
 3. Mine hard negatives via vec-heavy / FTS-heavy RRF disagreement
    on each store.
 4. Train one model on the union with MNRL for 2 epochs.
