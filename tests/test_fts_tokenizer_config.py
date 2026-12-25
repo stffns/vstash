@@ -88,6 +88,14 @@ class TestRebuildFtsCommand:
             assert _keyword_hits(store, "reunion") == ["/a"]
             assert all(c.passed for c in store.integrity_check())
 
+    def test_open_store_reports_a_rebuild_made_elsewhere(self, project) -> None:
+        self._seed()
+        with open_store_for_config(load_config()) as store:
+            assert store.fts_tokenizer == "porter ascii"
+            result = runner.invoke(app, ["rebuild-fts", "--tokenizer", U61])
+            assert result.exit_code == 0, result.output
+            assert store.fts_tokenizer == U61  # no search in between
+
     def test_defaults_to_the_toml_setting_without_warning(
         self, project, caplog: pytest.LogCaptureFixture
     ) -> None:

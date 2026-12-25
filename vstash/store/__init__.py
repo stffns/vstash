@@ -237,7 +237,12 @@ class VstashStore(_IndexBackendMixin, _IntegrityMixin, _SchemaManagerMixin, _Sea
 
     @property
     def fts_tokenizer(self) -> str:
-        """FTS5 tokenizer the keyword index was really built with."""
+        """FTS5 tokenizer the keyword index is really built with.
+
+        Checked against the database, so a rebuild made by another store or
+        process is seen without having to search first.
+        """
+        self._sync_fts_tokenizer()
         return self._fts_tokenizer
 
     @property
