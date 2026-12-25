@@ -6,7 +6,7 @@
 [![CI](https://github.com/stffns/vstash/actions/workflows/ci.yml/badge.svg)](https://github.com/stffns/vstash/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/stffns/vstash/graph/badge.svg)](https://codecov.io/gh/stffns/vstash)
 
-**Local document memory with hybrid retrieval.** Single SQLite file. Zero cloud dependencies for search. Beats ColBERTv2 on **5/5 [BEIR](https://github.com/beir-cellar/beir) datasets** with the tuned [`bge-small-rrf-v3`](https://huggingface.co/Stffens/bge-small-rrf-v3) model. ~50 ms p50 at 50K chunks on Apple Silicon with the optional `snapvec` backend (~73 ms on the default sqlite-vec for dense corpora).
+**Local document memory with hybrid retrieval.** Single SQLite file. Zero cloud dependencies for search. Beats the published ColBERTv2 numbers on **4/5 [BEIR](https://github.com/beir-cellar/beir) datasets** with the default model, no fine-tuning. ~50 ms p50 at 50K chunks on Apple Silicon with the optional `snapvec` backend (~73 ms on the default sqlite-vec for dense corpora).
 
 ```bash
 pip install vstash
@@ -18,15 +18,20 @@ vstash search "what's the main argument?"
 
 ## Retrieval Quality
 
-| Dataset | Docs | vstash (v3) | ColBERTv2 | BM25 | Δ vs ColBERTv2 |
-|---------|:----:|:-----------:|:---------:|:----:|:--------------:|
-| SciFact | 5.2K | **0.9361** | 0.693 | 0.665 | **+0.243** |
-| NFCorpus | 3.6K | **0.3927** | 0.344 | 0.325 | **+0.049** |
-| SciDocs | 25.7K | **0.3693** | 0.154 | 0.158 | **+0.215** |
-| FiQA | 57.6K | **0.7506** | 0.356 | 0.236 | **+0.395** |
-| ArguAna | 8.7K | **0.7540** | 0.463 | 0.315 | **+0.291** |
+| Dataset | Docs | vstash (default model) | vstash (`rrf-v3`) | ColBERTv2 | BM25 |
+|---------|:----:|:----------------------:|:-----------------:|:---------:|:----:|
+| SciFact | 5.2K | 0.7251 | **0.7705** † | 0.693 | 0.665 |
+| NFCorpus | 3.6K | 0.3591 | **0.3755** † | 0.344 | 0.325 |
+| SciDocs | 25.7K | 0.1945 | **0.1954** | 0.154 | 0.158 |
+| FiQA | 57.6K | 0.3917 | **0.4648** † | 0.356 | 0.236 |
+| ArguAna | 8.7K | 0.4367 | 0.4318 | **0.463** | 0.315 |
+| **Macro** | | 0.4214 | **0.4476** | 0.402 | 0.340 |
 
-*Absolute NDCG@10 on [BEIR](https://github.com/beir-cellar/beir) via the full production retrieval pipeline (RRF hybrid + adaptive weights + MMR dedup + IDF, 2026-04-19). Tuned model: [`Stffens/bge-small-rrf-v3`](https://huggingface.co/Stffens/bge-small-rrf-v3) (33M params, 384d). v3 beats ColBERTv2 on **5/5 BEIR datasets** and improves macro NDCG@10 by +0.016 absolute over [`bge-small-rrf-v2`](https://huggingface.co/Stffens/bge-small-rrf-v2) (0.6405 vs 0.6246). Training-time eval uses a batched path that skips MMR/IDF for speed; absolute NDCG@10 differs by a few percent vs the production numbers above, but baseline-vs-final deltas are preserved. See [experiments/results/v2_v3_head_to_head.json](experiments/results/v2_v3_head_to_head.json) for the full table (reproduce via `python -m experiments.v2_v3_head_to_head`) and the methodological note in [experiments/hypotheses.md](experiments/hypotheses.md) for the pipeline-shift caveat.*
+*NDCG@10 on the full [BEIR](https://github.com/beir-cellar/beir) corpora through the production search pipeline (hybrid RRF + adaptive weights + MMR), vstash 0.35. Default model: `BAAI/bge-small-en-v1.5`. ColBERTv2 and BM25 are published numbers, not our runs.*
+
+*† [`bge-small-rrf-v3`](https://huggingface.co/Stffens/bge-small-rrf-v3) was trained on the test queries of these three datasets, so those scores are optimistic and not comparable with systems that never saw them. On SciDocs and ArguAna, which it was not trained on, it shows no significant change over the default model ([paired bootstrap](experiments/results/paired_bootstrap_v3_vs_base.json)). Per-query data: [default](experiments/results/beir_perquery_BAAI_bge-small-en-v1.5.json), [v3](experiments/results/beir_perquery_Stffens_bge-small-rrf-v3.json). Reproduce with `python -m experiments.beir_benchmark --no-chroma --device cpu [--model Stffens/bge-small-rrf-v3]`, which needs `sentence-transformers` (the encoder these scores were measured with).*
+
+*Correction: earlier versions of this table showed higher v3 scores (macro 0.6405, 5/5 vs ColBERTv2). They came from an evaluation whose corpus held only the relevant documents, without the rest of each dataset as distractors.*
 
 ---
 
@@ -149,17 +154,17 @@ vstash reindex --model ~/.vstash/models/retrained
 
 **How it works, in one paragraph.** When you search your corpus, the vector and keyword halves of the pipeline sometimes rank different documents at the top. Those disagreements are a free signal: the document each half picked is probably relevant, the one only one half picked might not be. vstash turns this into training pairs and fine-tunes the embedding model on them. The run is eval-gated: it evaluates the candidate against the base model on a held-out slice of your corpus and refuses to save a model that performs worse.
 
-**The feature is maturing fast.** Each release tightens the recipe, lifts the measured numbers, and adds infrastructure that keeps the next iteration honest:
+Published models trained with this pipeline, on the full BEIR corpora:
 
 | Release | Training recipe | 5-dataset BEIR macro NDCG@10 | What landed alongside |
 |---------|-----------------|------------------------------|------------------------|
-| base `bge-small` | no fine-tune | 0.6118 | reference |
-| [`rrf-v2`](https://huggingface.co/Stffens/bge-small-rrf-v2) | 76k triples, ad-hoc scripts | 0.6246 | first paper-grade result; still the NFCorpus specialist |
-| [`rrf-v3`](https://huggingface.co/Stffens/bge-small-rrf-v3) | 60k triples via `retrain-multi` CLI, `temperature=0.5`, eval gate | **0.6405** | H-R9 ablation picked the config empirically; H-R7 seeded RNGs make it reproducible; H-R5 reports NDCG@3 + Recall@100 so regressions are visible before they ship |
+| base `bge-small` | no fine-tune | 0.4214 | reference |
+| [`rrf-v2`](https://huggingface.co/Stffens/bge-small-rrf-v2) | 76k triples, ad-hoc scripts | 0.4333 | first paper-grade result; still the NFCorpus specialist |
+| [`rrf-v3`](https://huggingface.co/Stffens/bge-small-rrf-v3) | 60k triples via `retrain-multi` CLI, `temperature=0.5`, eval gate | **0.4476** | H-R9 ablation picked the config empirically; H-R7 seeded RNGs make it reproducible; H-R5 reports NDCG@3 + Recall@100 so regressions are visible before they ship |
 
-Both v2 and v3 beat ColBERTv2 on **5/5 BEIR datasets** under the current pipeline. v3 improves macro by +0.016 over v2 (+2.6% relative), with the largest per-dataset gain on FiQA (+0.097 absolute). **It is a trade, not a strict upgrade**: v3 gives up ~0.040 NDCG@10 on NFCorpus vs v2 in exchange for the FiQA and SciFact wins. v2 remains the better pick for keyword-heavy / biomedical corpora where NFCorpus-style retrieval dominates; v3 is the recommended default for everything else. The eval gate also catches losers: hypothesis H-R3 (hard-negative margin filter) regressed macro -2.49pp, the candidate was refused, the branch was closed without merging. **The pipeline's job is to refuse bad models, and it does.**
+The default model and both fine-tunes beat the published ColBERTv2 numbers on 4/5 datasets; all three lose on ArguAna. v3's macro gain over the default is +0.026 (95% CI [+0.020, +0.032]) and comes entirely from SciFact, NFCorpus and FiQA, the datasets whose test queries v2 and v3 were trained on. **It is a trade, not a strict upgrade**: v3 wins on FiQA (0.4648 vs 0.3767) and SciFact, v2 on NFCorpus (0.4090 vs 0.3755). On other data, start from the default model and measure before switching, or run `vstash retrain` on your own corpus. The eval gate also catches losers: hypothesis H-R3 (hard-negative margin filter) regressed macro -2.49pp, the candidate was refused, the branch was closed without merging.
 
-See the [Retrieval Quality](#retrieval-quality) table, [docs/retrain.md](docs/retrain.md) for the full recipe and per-version breakdown, and [experiments/results/v2_v3_head_to_head.json](experiments/results/v2_v3_head_to_head.json) for reproducible numbers.
+See the [Retrieval Quality](#retrieval-quality) table, [docs/retrain.md](docs/retrain.md) for the full recipe and per-version breakdown.
 
 Requires `sentence-transformers`, `torch`, and `accelerate`:
 
@@ -206,7 +211,7 @@ Adaptive RRF, self-supervised embedding refinement, a negative result on post-RR
 
 | Experiment | Key Result | Command |
 |---|---|---|
-| [BEIR Benchmark](experiments/beir_benchmark.py) | With `bge-small-rrf-v3` (current default): 5/5 BEIR datasets beat ColBERTv2. With `-rrf-v2` (previous): 4/5 under this script's historical pipeline. See [Retrieval Quality](#retrieval-quality) for the v3 numbers. | `python -m experiments.beir_benchmark --no-chroma` |
+| [BEIR Benchmark](experiments/beir_benchmark.py) | Default model: 4/5 BEIR datasets above published ColBERTv2, 5/5 above BM25. Same counts with `bge-small-rrf-v3`. See [Retrieval Quality](#retrieval-quality). | `python -m experiments.beir_benchmark --no-chroma` |
 | [Retrain (eval-gated)](docs/retrain.md) | Fine-tune your embedding model on your own corpus, refuses regressions | `vstash retrain --help` |
 | [Pipeline latency](experiments/vstash_pipeline_ivfpq_bench.py) | At N=50K real BGE corpus on M4 Pro: sqlite-vec 73 ms, snapvec 53 ms, snapvec-ivfpq 51 ms p50; identical NDCG@10 (~0.716) | `python -m experiments.vstash_pipeline_ivfpq_bench --n 50000` |
 | [Relevance Signal](experiments/relevance_signal_beir.py) | F1=0.996 cross-domain | `python -m experiments.relevance_signal_beir` |

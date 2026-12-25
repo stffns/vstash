@@ -15,6 +15,10 @@ All notable changes to vstash are documented here.
 - The fastembed drift warning on the multilingual models fired on any version change (0.9.1 -> 0.10.0) and asked for a reindex that was not needed.  It now fires only when the versions sit on different sides of 0.5.2, where the pooling changed, or cannot be parsed.
 - `vstash reindex` did not record the new model, so the "embedding model mismatch, run `vstash reindex`" warning stayed after following it.  `VstashStore.reindex(model_name=...)` now stores the model and fastembed version in the same transaction.
 
+### Documentation
+
+- **Corrected BEIR results for the published fine-tunes** in the README, `docs/retrain.md`, `docs/embedding-models.md` and the `bge-small-rrf-v3` model card.  The old table (v3 macro NDCG@10 0.6405, 5/5 vs ColBERTv2) came from `v2_v3_head_to_head`, which ran with `noise_sample_size=0`: a corpus with only the relevant documents.  On the full corpora v3 scores 0.4476 (v2 0.4333, default model 0.4214), and all three beat published ColBERTv2 on 4/5 datasets.  The docs now also say that v2 and v3 were trained on the test queries of SciFact, NFCorpus and FiQA, and that v3 shows no significant gain on SciDocs and ArguAna.
+
 ## [0.40.0] - 2026-11-18
 
 ### Added

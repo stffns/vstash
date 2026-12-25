@@ -20,28 +20,58 @@ trained model then runs on CPU like any other embedding model.
   queries (BEIR qrels etc.).
 
 Published fine-tunes produced with this flow live on Hugging Face
-under the `Stffens` namespace. **Current recommended model:
+under the `Stffens` namespace. **Highest BEIR macro:
 [`Stffens/bge-small-rrf-v3`](https://huggingface.co/Stffens/bge-small-rrf-v3)**
-(2026-04-19, `temperature=0.5 + total_triples=60000`). Previous
-releases (`bge-small-rrf-v1`, `-v2`) remain valid.
+(2026-04-19, `temperature=0.5 + total_triples=60000`), with the caveat
+on training queries [below](#track-record). Previous releases
+(`bge-small-rrf-v1`, `-v2`) remain valid.
 
 ---
 
 ## Track record
 
-Retrain is not a one-off experiment. Each release is gated by an
-honest NDCG@10 eval, validated on BEIR, and improves on the prior
-version under apples-to-apples evaluation:
+NDCG@10 on the full BEIR corpora (SciFact, NFCorpus, SciDocs, FiQA,
+ArguAna) through the production search pipeline, vstash 0.35:
 
-| Model       | Training recipe                                               | 5-dataset BEIR macro NDCG@10 | vs ColBERTv2 | Key signal                                    |
-|-------------|---------------------------------------------------------------|------------------------------|--------------|-----------------------------------------------|
-| base        | `BAAI/bge-small-en-v1.5` (no fine-tune)                       | 0.6118                       | 5/5          | reference                                     |
-| rrf-v1      | Chunk-prefix disagreement, 1 hard neg per query               | (superseded)                 | 5/5          | first validation of the self-supervised idea  |
-| rrf-v2      | Labeled queries + 76k triples, notebook + ad-hoc scripts      | 0.6246 (+0.013 vs base)       | 5/5          | first "paper-grade" result, still the NFCorpus specialist |
-| **rrf-v3**  | `retrain-multi` CLI, 60k target, `temperature=0.5`, eval gate | **0.6405** (+0.029 vs base)  | **5/5**      | +0.016 macro over v2, +0.097 FiQA, +0.025 SciFact |
+| Model       | Training recipe                                               | 5-dataset macro NDCG@10 | Datasets above published ColBERTv2 | Key signal |
+|-------------|---------------------------------------------------------------|-------------------------|------------------------------------|------------|
+| base        | `BAAI/bge-small-en-v1.5` (no fine-tune)                       | 0.4214                  | 4/5                                | reference |
+| rrf-v1      | Chunk-prefix disagreement, 1 hard neg per query               | (superseded, not re-run) | -                                 | first validation of the self-supervised idea |
+| rrf-v2      | Labeled queries + 76k triples, notebook + ad-hoc scripts      | 0.4333 (+0.012 vs base) | 4/5                                | NFCorpus specialist |
+| **rrf-v3**  | `retrain-multi` CLI, 60k target, `temperature=0.5`, eval gate | **0.4476** (+0.026 vs base) | 4/5                            | +0.014 macro over v2, driven by FiQA and SciFact |
 
-Each jump rests on validated infrastructure that also landed in the
-codebase, not just the numbers:
+Per dataset, with paired-bootstrap 95% intervals for v3 minus base:
+
+| Dataset  | base   | rrf-v2     | rrf-v3     | v3 - base | 95% CI             | v3 trained on its test queries |
+|----------|--------|------------|------------|-----------|--------------------|:------------------------------:|
+| SciFact  | 0.7251 | 0.7438     | **0.7705** | +0.0453   | [+0.0251, +0.0689] | yes |
+| NFCorpus | 0.3591 | **0.4090** | 0.3755     | +0.0165   | [+0.0048, +0.0278] | yes |
+| FiQA     | 0.3917 | 0.3767     | **0.4648** | +0.0731   | [+0.0556, +0.0909] | yes |
+| SciDocs  | 0.1945 | **0.1969** | 0.1954     | +0.0009   | [-0.0041, +0.0061] | no  |
+| ArguAna  | 0.4367 | **0.4400** | 0.4318     | -0.0049   | [-0.0120, +0.0030] | no  |
+
+**Read the gains with care.** v2 and v3 were trained on the same BEIR
+test queries and relevance labels they are scored on for SciFact,
+NFCorpus and FiQA. Those scores are optimistic and not comparable with
+systems that never saw the queries. On SciDocs and ArguAna, which were
+not in training, v3 shows no significant change over the base model. To
+know what a fine-tune does for your data, use the eval gate with queries
+kept out of training.
+
+Sources: `experiments/results/beir_perquery_*.json` and
+`experiments/results/paired_bootstrap_v{2,3}_vs_base.json`. Paper v2,
+Table 4, has the same numbers.
+
+> **Correction.** Earlier versions of this page reported macro 0.6118 /
+> 0.6246 / 0.6405 and 5/5 wins vs ColBERTv2, from
+> `experiments/results/v2_v3_head_to_head.json`. That run used
+> `noise_sample_size=0`, so its corpus held only the documents relevant
+> to some query and no distractors, and its batched evaluator skips MMR
+> and IDF weighting. Do not compare its absolute scores with published
+> BEIR results.
+
+The releases also rest on infrastructure that also landed in the
+codebase:
 
 - **v1 -> v2**: self-supervised pipeline moved from one-off scripts
   to `retrain`/`retrain-multi` entrypoints. Multi-dataset training
@@ -342,12 +372,12 @@ auto-passes both candidates over the `min_gain=0.0` threshold.
 
 **Surprising finding.** Stffens/bge-small-rrf-v3, which we trained on
 BEIR (SciFact + NFCorpus + FiQA) and which beats vanilla BGE on those
-benchmarks, **loses** to vanilla on LongMemEval (-0.0245 NDCG@10,
+three datasets, **loses** to vanilla on LongMemEval (-0.0245 NDCG@10,
 -0.028 R@5 on temporal-reasoning specifically). This is the first
 clean in-tree evidence that "best on BEIR" does not transfer to
 "best on chat memory" -- domain matters more than absolute model
 quality. The eval gate would have rejected v3 as a chat-memory
-retriever even though it is a strict improvement on BEIR.
+retriever even though its BEIR macro is higher.
 
 **Where the lift concentrates (per-type R@5, holdout):**
 
