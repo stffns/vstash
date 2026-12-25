@@ -21,6 +21,7 @@ distinguishable from that of answerable queries:
 | MiniLM | 0.234 / 0.343 / 0.492 | 0.260 / 0.367 / 0.479 |
 | Jina v5 nano | 0.201 / 0.310 / 0.465 | 0.289 / 0.405 / 0.501 |
 | EmbeddingGemma | 0.317 / 0.423 / 0.539 | 0.388 / 0.492 / 0.576 |
+| mDenseOn | 0.318 / 0.406 / 0.528 | 0.391 / 0.477 / 0.545 |
 
 Under BGE's constants every held-out question is "high". Even FiQA (finance)
 questions against SciFact (science) are 98% under 0.4802. So "low" means
@@ -49,6 +50,8 @@ queries are "low").
 | Jina v5 nano | S2P (ES) | 0.290 | 0.708 | **0.803** | **0.857** | 0% |
 | EmbeddingGemma | SciFact (EN) | 0.418 | 0.713 | 0.780 | 0.818 | 0% |
 | EmbeddingGemma | S2P (ES) | 0.373 | 0.724 | **0.804** | **0.849** | 0% |
+| mDenseOn | SciFact (EN) | 0.406 | 0.677 | 0.739 | 0.774 | 0% |
+| mDenseOn | S2P (ES) | 0.417 | 0.646 | **0.698** | **0.727** | 1.7% |
 
 Off-domain sets: 300 FiQA questions (English), 300 Spanish news snippets from
 `SpanishNewsClassification` (Spanish, against a health corpus). S2P corpus
@@ -74,6 +77,29 @@ MiniLM's default `high_max` 0.6786 would exceed it):
 [relevance]
 high_max = 0.50
 medium_max = 0.58
+```
+
+## mDenseOn (added 2026-12-25): a stricter cut is possible
+
+The transferred cutoffs inherit BGE's behaviour: they almost never doubt a good
+answer and rarely flag an off-topic one. mDenseOn separates the two groups much
+better than BGE does, so a lower cut catches most off-topic queries and still
+keeps nearly every good answer:
+
+| cut on best distance | good answers kept (SciFact / S2P) | off-domain flagged (SciFact / S2P) |
+|---|---|---|
+| 0.727 (registry) | 100% / 100% | 0-2% |
+| 0.65 | 99.9% / 100% | 79% / 46% |
+| 0.60 | 99.4% / 100% | 97% / 77% |
+
+The registry keeps the common criterion. To gate off-topic questions with
+`min_relevance`, set this and check it on your own store, because small stores
+have larger best distances:
+
+```toml
+[relevance]
+high_max = 0.60
+medium_max = 0.65
 ```
 
 ## Caveats
