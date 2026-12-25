@@ -1,0 +1,54 @@
+{
+  "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+  "batch": 32,
+  "results": [
+    {
+      "model": "BAAI/bge-small-en-v1.5",
+      "dim": 384,
+      "load_s": 0.58,
+      "query_ms_p50": 2.37,
+      "query_ms_p95": 2.71,
+      "peak_mb_querying": 274,
+      "doc_ms_50w": 4.9,
+      "doc_ms_200w": 19.3,
+      "doc_ms_500w": 34.0,
+      "peak_mb_indexing": 396
+    },
+    {
+      "model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "dim": 384,
+      "load_s": 0.62,
+      "query_ms_p50": 2.04,
+      "query_ms_p95": 2.23,
+      "peak_mb_querying": 852,
+      "doc_ms_50w": 4.0,
+      "doc_ms_200w": 8.8,
+      "doc_ms_500w": 8.8,
+      "peak_mb_indexing": 852
+    },
+    {
+      "model": "jinaai/jina-embeddings-v5-text-nano-retrieval",
+      "dim": 768,
+      "load_s": 0.52,
+      "query_ms_p50": 5.64,
+      "query_ms_p95": 6.08,
+      "peak_mb_querying": 771,
+      "doc_ms_50w": 7.5,
+      "doc_ms_200w": 29.7,
+      "doc_ms_500w": 81.0,
+      "peak_mb_indexing": 1809
+    },
+    {
+      "model": "lightonai/mDenseOn",
+      "dim": 768,
+      "load_s": 0.89,
+      "query_ms_p50": 6.68,
+      "query_ms_p95": 7.07,
+      "peak_mb_querying": 938,
+      "doc_ms_50w": 8.5,
+      "doc_ms_200w": 29.4,
+      "doc_ms_500w": 84.4,
+      "peak_mb_indexing": 2369
+    }
+  ]
+}
