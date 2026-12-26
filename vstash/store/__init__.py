@@ -125,6 +125,10 @@ class VstashStore(_IndexBackendMixin, _IntegrityMixin, _SchemaManagerMixin, _Sea
     Args:
         db_path: Path to the SQLite database file.
         embedding_dim: Dimensionality of embedding vectors.
+        keyword_weight: Weight of the keyword side in hybrid search when the
+            query's keywords carry no real evidence (see ``vstash.fusion``).
+            ``None`` (default) keeps plain adaptive RRF.
+            ``open_store_for_config`` sets it from the embedding model.
     """
 
     def __init__(
@@ -142,7 +146,11 @@ class VstashStore(_IndexBackendMixin, _IntegrityMixin, _SchemaManagerMixin, _Sea
         limits: LimitsConfig | None = None,
         cache: CacheConfig | None = None,
         fts_tokenizer: str | None = None,
+        keyword_weight: float | None = None,
     ) -> None:
+        if keyword_weight is not None and not 0.0 <= keyword_weight <= 1.0:
+            raise ValueError(f"keyword_weight must be between 0 and 1; got {keyword_weight!r}")
+        self._keyword_weight = keyword_weight
         if fts_tokenizer is not None and fts_tokenizer not in FTS_TOKENIZERS:
             raise ValueError(
                 f"fts_tokenizer must be one of {sorted(FTS_TOKENIZERS)}; got {fts_tokenizer!r}"

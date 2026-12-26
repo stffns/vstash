@@ -49,8 +49,20 @@ Things to know before switching to Jina v5 nano:
 - **License: CC BY-NC 4.0** (non-commercial). Fine for personal memory; check before shipping it in a product.
 - **Asymmetric prompts are handled for you**: queries are embedded as `Query: ...`, stored chunks as `Document: ...` (also through the `vstash serve --warm` daemon).
 - **Runs on onnxruntime + tokenizers**, no torch and no `trust_remote_code`. First use downloads ~850 MB (pinned revision) to `~/.vstash/models/` (`VSTASH_MODELS_DIR` overrides).
-- **Hybrid does not help it**: on the Spanish set, adding FTS5 cost 0.012 NDCG@10, while it lifts the weaker models. Consider `retrieval_mode="vec_only"` if your own queries agree.
+- **Hybrid does not help it**: on the Spanish set, adding FTS5 cost 0.012 NDCG@10, while it lifts the weaker models. vstash therefore gives keywords a low weight with this model unless they carry real evidence (see [Memories in several languages](#memories-in-several-languages)). Consider `retrieval_mode="vec_only"` if your own queries agree.
 - **Relevance tiers are calibrated for it** (`high_max` 0.803 / `medium_max` 0.857, from `experiments/calibrate_relevance_tiers.py`); override with `[relevance]` for your own corpus.
+
+### Memories in several languages
+
+With Jina v5 nano and mDenseOn, vstash lowers the weight of keyword search unless the query's keywords carry real evidence. Otherwise a question in one language finds the notes that share its common words instead of the right note in another language. NDCG@10 on Belebele (human translations; the 600 questions not used to choose the rule):
+
+| Case | Jina v5 nano: before | now | mDenseOn: before | now |
+|---|---|---|---|---|
+| Question and notes in the same language (7 languages) | 0.933 | 0.948 | 0.919 | 0.942 |
+| Question in one language, notes in another | 0.580 | 0.924 | 0.561 | 0.892 |
+| Notes in five languages mixed | 0.698 | 0.879 | 0.616 | 0.833 |
+
+*`python -m experiments.multilingual_fusion`; write-up in `experiments/results/multilingual_fusion.md`.* Searches for a code or a name return the same as before. For another multilingual model, set [`[search] keyword_weight`](configuration.md#search) and check it on your own data.
 
 ### mDenseOn: multilingual under Apache 2.0
 
