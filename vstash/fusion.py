@@ -18,7 +18,6 @@ This module has no vstash imports so config, store and adapters can all use it.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from collections.abc import Set as AbstractSet
 from typing import Literal
 
 #: Keyword weight per model when the keywords carry no real evidence, measured
@@ -56,7 +55,7 @@ def keyword_weight(
 
 def has_keyword_evidence(
     words: Sequence[str],
-    hit_terms: AbstractSet[str],
+    hit_terms: set[str],
     stem: Callable[[list[str]], list[str]],
     idf: dict[str, float],
     max_idf: float,
