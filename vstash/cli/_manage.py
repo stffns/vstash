@@ -336,6 +336,7 @@ def show_config(ctx: typer.Context) -> None:
     from ..embed import resolve_backend
 
     resolved = resolve_backend(cfg.embeddings.backend)
+    weight = cfg.keyword_weight()
     console.print(
         Panel(
             f"[bold]Inference backend:[/bold] {cfg.inference.backend}\n"
@@ -349,6 +350,7 @@ def show_config(ctx: typer.Context) -> None:
             f"[bold]Database:[/bold] {cfg.storage.db_path}\n"
             f"[bold]Keyword tokenizer:[/bold] "
             f"{cfg.storage.fts_tokenizer or 'not set (keeps the index as it is)'}\n"
+            f"[bold]Keyword weight:[/bold] {'adaptive' if weight is None else weight}\n"
             f"[bold]Cerebras key:[/bold] {'set ✓' if cfg.cerebras_api_key else 'not set ✗'}\n"
             f"[bold]OpenAI key:[/bold] {'set ✓' if cfg.openai_api_key else 'not set ✗'}",
             title="[bold cyan]vstash Config[/bold cyan]",

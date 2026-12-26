@@ -274,6 +274,34 @@ detect a question about something your store covers but never recorded; that
 usually still lands in `high`. See
 `experiments/results/relevance_tiers_calibration.md`.
 
+## `[search]`
+
+Weight of the keyword side of hybrid search when the query's keywords carry no
+real evidence. Adaptive RRF gives FTS5 up to 60% of the vote, which with a
+multilingual model buries a note written in another language under notes that
+merely share "de" or "el" with the question.
+
+```toml
+[search]
+keyword_weight = 0.1          # or "adaptive" to switch it off
+```
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `keyword_weight` | float 0-1 or `"adaptive"` | per model | `0.1` for `jinaai/jina-embeddings-v5-text-nano-retrieval` and `lightonai/mDenseOn`; every other model, BGE-small included, stays on plain adaptive RRF. `vstash config` shows the value in use. |
+
+The low weight is **not** applied, and adaptive RRF decides as before, when:
+
+- the best keyword hit contains at least 60% of the query (weighed by how rare
+  each word is), or
+- the query has a rare code or name that is in the store: a word with a digit,
+  or with a capital letter past the first word. A name typed in lowercase inside
+  a longer question is not recognised.
+
+It never raises the keyword weight, and does nothing when a call pins
+`vec_weight` / `fts_weight` or uses another `retrieval_mode`. No reindex is
+needed. Measured in `experiments/results/multilingual_fusion.md`.
+
 ## `[scoring]` (removed)
 
 The frequency+decay scoring pipeline was removed in v0.18.0 (replaced by the simpler `[recency]` boost in v0.19.0), and its config model was dropped entirely afterwards — all `[scoring]` parameters had been silently ignored since v0.18.0. A `[scoring]` section in an existing `vstash.toml` is now reported as an unknown section (warn-on-unknown), not an error, so old files still load. Use `mmr_lambda` per-call on `search()` for intra-document dedup tuning.

@@ -20,6 +20,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from ..fusion import has_keyword_evidence
 from ..models import (
     ExplainInfo,
     MissAnalysis,
@@ -69,6 +70,7 @@ class _SearchEngineMixin:
     # Attributes supplied by the host class (``VstashStore.__init__``).
     _conn: sqlite3.Connection
     _snap: Any
+    _keyword_weight: float | None
 
     @staticmethod
     def _compute_search_cache_key(
@@ -215,6 +217,16 @@ class _SearchEngineMixin:
         if quoted_words:
             return " OR ".join(quoted_words), quoted_words
         return '"' + query_text.replace('"', '""') + '"', quoted_words
+
+    def _keywords_have_evidence(self, words: list[str], fts_rows: list, total_chunks: int) -> bool:
+        """:func:`vstash.fusion.has_keyword_evidence` for the best FTS5 hit."""
+        if not fts_rows or total_chunks < 2:
+            return False
+        idf, _ = self._build_idf_cache()
+        hit_terms = set(self._stem_terms([str(fts_rows[0]["text"])]))
+        return has_keyword_evidence(
+            words, hit_terms, self._stem_terms, idf, max_idf=math.log(total_chunks)
+        )
 
     def _fuse_rrf_scores(
         self,
@@ -446,7 +458,9 @@ class _SearchEngineMixin:
             query_text: Raw query text for FTS5 keyword matching.
             top_k: Number of results to return.
             vec_weight: Weight for vector search contribution.
-            fts_weight: Weight for keyword search contribution.
+            fts_weight: Weight for keyword search contribution. When both are
+                ``None`` the weights are adaptive, and capped on the keyword
+                side by the store's ``keyword_weight`` if it has one.
             distance_cutoff: Maximum allowed ratio of distance to best distance.
                 Chunks with distance > best_distance * distance_cutoff are dropped.
                 Default 1.3225 = 1.15^2; under BGE unit-normalized
@@ -702,7 +716,8 @@ class _SearchEngineMixin:
 
             # Adaptive RRF: compute weights from query characteristics (IDF + length)
             # Skip if caller provided explicit weights
-            if adaptive_rrf and vec_weight is None and fts_weight is None:
+            weights_are_adaptive = adaptive_rrf and vec_weight is None and fts_weight is None
+            if weights_are_adaptive:
                 vec_weight, fts_weight, distance_cutoff = self._compute_adaptive_rrf_params(
                     keyword_text, default_cutoff=distance_cutoff
                 )
@@ -1029,6 +1044,21 @@ class _SearchEngineMixin:
                 # keeps its sum and scores stay on the same scale.
                 vec_weight += fts_weight - gated
                 fts_weight = gated
+
+            # --- Model keyword weight ---
+            # Multilingual models set ``keyword_weight``: unless the best
+            # keyword hit really answers the query's words, the keyword side
+            # votes with that low weight, so notes sharing "de" or "el" with
+            # the question do not bury the right note in another language.
+            # Explicit weights and ``adaptive_rrf=False`` are left alone.
+            low = self._keyword_weight
+            if (
+                low is not None
+                and weights_are_adaptive
+                and fts_weight > low
+                and not self._keywords_have_evidence(words, fts_rows, total_chunks)
+            ):
+                vec_weight, fts_weight = 1.0 - low, low
 
             # --- Adaptive fallback: vector pool empty (#156) ---
             # If the vector pool is empty — either the initial ANN scan
