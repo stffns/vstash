@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 try:
     import tomllib
@@ -346,6 +346,21 @@ class RelevanceConfig(BaseModel):
     )
 
 
+class SearchConfig(BaseModel):
+    """Hybrid-search defaults (``[search]``)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    keyword_weight: Annotated[float, Field(ge=0.0, le=1.0)] | Literal["adaptive"] | None = Field(
+        default=None,
+        description=(
+            "Weight of keyword search when the query's keywords carry no real evidence. "
+            "None = the embedding model's value (vstash.fusion.MODEL_KEYWORD_WEIGHTS), "
+            "'adaptive' = always plain adaptive RRF."
+        ),
+    )
+
+
 class UsagePriorConfig(BaseModel):
     """Opt-in query-conditioned usage prior (``[usage_prior]``).
 
@@ -576,6 +591,7 @@ class VstashConfig(BaseModel):
     judge: JudgeConfig = Field(default_factory=JudgeConfig)
     usage_prior: UsagePriorConfig = Field(default_factory=UsagePriorConfig)
     relevance: RelevanceConfig = Field(default_factory=RelevanceConfig)
+    search: SearchConfig = Field(default_factory=SearchConfig)
 
     @model_validator(mode="after")
     def _check_relevance_thresholds(self) -> VstashConfig:
@@ -602,6 +618,16 @@ class VstashConfig(BaseModel):
             high_max=self.relevance.high_max,
             medium_max=self.relevance.medium_max,
         )
+
+    def keyword_weight(self) -> float | None:
+        """Keyword weight for the configured embedding model (``None`` = adaptive).
+
+        The model's measured value (``vstash.fusion``) unless ``[search]
+        keyword_weight`` overrides it.
+        """
+        from .fusion import keyword_weight
+
+        return keyword_weight(self.embeddings.model, self.search.keyword_weight)
 
     @property
     def cerebras_api_key(self) -> str:

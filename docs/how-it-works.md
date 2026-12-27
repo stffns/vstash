@@ -93,6 +93,7 @@ rrf_score = vec_weight / (k + vec_rank) + fts_weight / (k + fts_rank)
 With `k=60` and adaptive weights based on query characteristics:
 
 - **Adaptive RRF** (default): Weights adjust per-query using mean IDF of query terms. Rare/technical terms boost FTS weight; common words boost vector weight. Long queries (>50 words) also relax the distance cutoff to handle diffuse embeddings.
+- **Per-model keyword weight**: with the multilingual models Jina v5 nano and mDenseOn, the keyword side gets only `0.1` unless the keywords carry real evidence (the best hit covers most of the query, or the query has a rare code or name that is in the store). See [`[search]`](configuration.md#search).
 - **Fixed weights**: `vec_weight=0.6`, `fts_weight=0.4` when `adaptive_rrf=False` or explicit weights are provided.
 
 This ensures:

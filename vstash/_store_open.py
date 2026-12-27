@@ -42,7 +42,8 @@ def open_store_for_config(
 
     Returns:
         A ``VstashStore`` with every storage knob, observability,
-        limits, and cache forwarded from ``cfg``.
+        limits, cache, and the embedding model's keyword weight
+        forwarded from ``cfg``.
     """
     if db_path is None:
         from .profile import resolve_db_path
@@ -66,4 +67,5 @@ def open_store_for_config(
         limits=cfg.limits,
         cache=cfg.cache,
         fts_tokenizer=cfg.storage.fts_tokenizer,
+        keyword_weight=cfg.keyword_weight(),
     )
