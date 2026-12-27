@@ -72,9 +72,9 @@ class TestEvidence:
         "2024": 1.0,
     }
 
-    def _evidence(self, query: str, hit: str) -> bool:
+    def _evidence(self, query: str, hit: str, stored: bool = True) -> bool:
         return has_keyword_evidence(
-            query.split(), set(_stem([hit])), _stem, self.IDF, math.log(self.N)
+            query.split(), set(_stem([hit])), _stem, self.IDF, math.log(self.N), lambda _: stored
         )
 
     def test_common_words_are_not_evidence(self) -> None:
@@ -94,6 +94,9 @@ class TestEvidence:
 
     def test_code_that_is_not_stored(self) -> None:
         assert not self._evidence("qué decía la nota sobre QQ-1111", "la nota de siempre")
+        # Both halves are in the index, but not together.
+        query = "qué decía la nota sobre ZX-4821"
+        assert not self._evidence(query, "la nota de siempre", stored=False)
 
     def test_common_number_is_not_a_code(self) -> None:
         assert not self._evidence("qué pasó durante el 2024 allí", "informe 2024")
@@ -105,7 +108,7 @@ class TestEvidence:
 
     def test_empty_inputs(self) -> None:
         assert not self._evidence("", "algo")
-        assert not has_keyword_evidence(["a", "¿"], set(), _stem, {}, 0.0)
+        assert not has_keyword_evidence(["a", "¿"], set(), _stem, {}, 0.0, lambda _: True)
 
 
 def _unit(*xs: float) -> list[float]:
@@ -159,6 +162,25 @@ class TestSearch:
     def test_exact_code_still_wins(self, tmp_path: Path) -> None:
         with self._open(tmp_path, 0.1) as store:
             assert self._first(store, "ZX-700") == "es7"
+
+    def test_code_split_across_notes_is_not_stored(self, tmp_path: Path) -> None:
+        def fts_weight(store, code: str) -> float:
+            query = f"qué decía la nota de la obra sobre {code}"
+            hit = store.search(_unit(1.0), query, top_k=1, explain=True)[0]
+            return hit.explain.rrf_fts_weight
+
+        with self._open(tmp_path, None) as plain, self._open(tmp_path, 0.1) as low:
+            for store in (plain, low):
+                for path, text in (("a", "pieza QK-9000"), ("b", "pieza AB-4821")):
+                    store.add_document(
+                        path=path, title=path, chunks=[text], embeddings=[_unit(1.0, 1.5)]
+                    )
+            # Both halves are rare and stored, but never as one code.
+            assert fts_weight(plain, "QK-4821") > 0.1
+            assert fts_weight(low, "QK-4821") == pytest.approx(0.1)
+            assert fts_weight(low, "4821-AB") == pytest.approx(0.1)
+            for code in ("QK-9000", "AB-4821", "(ab-4821)?"):
+                assert fts_weight(low, code) == fts_weight(plain, code) > 0.1
 
     def test_weights_shown_by_explain(self, tmp_path: Path) -> None:
         def weights(store, query: str, **kw):

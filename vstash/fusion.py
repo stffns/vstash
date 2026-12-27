@@ -59,6 +59,7 @@ def has_keyword_evidence(
     stem: Callable[[list[str]], list[str]],
     idf: dict[str, float],
     max_idf: float,
+    is_stored: Callable[[str], bool],
 ) -> bool:
     """Whether the keywords say something about the query beyond common words.
 
@@ -77,6 +78,8 @@ def has_keyword_evidence(
         stem: Maps words to index terms (``VstashStore._stem_terms``).
         idf: IDF of every term in the index.
         max_idf: ``ln(chunks)``, used for words missing from the index.
+        is_stored: Whether some chunk contains the word's terms in a row. Asked
+            only for rare codes and names whose terms are all in the index.
     """
     asked = matched = 0.0
     for i, word in enumerate(words):
@@ -90,8 +93,10 @@ def has_keyword_evidence(
         # "what did the note about ZX-4821 say?" a text full of the other
         # words often scores higher than the one with the code.
         code_or_name = any(c.isdigit() for c in word) or (i > 0 and any(c.isupper() for c in word))
-        stored = all(t in idf for t in terms)
-        if code_or_name and stored and rarity >= EVIDENCE_RARITY * max_idf > 0.0:
+        rare = rarity >= EVIDENCE_RARITY * max_idf > 0.0
+        # Terms in the index are not enough: "ZX-9000" and "AB-4821" in two
+        # notes do not make "ZX-4821" a stored code.
+        if code_or_name and rare and all(t in idf for t in terms) and is_stored(word):
             return True
         if hit_terms.issuperset(terms):
             matched += rarity

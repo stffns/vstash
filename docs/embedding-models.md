@@ -59,8 +59,8 @@ With Jina v5 nano and mDenseOn, vstash lowers the weight of keyword search unles
 | Case | Jina v5 nano: before | now | mDenseOn: before | now |
 |---|---|---|---|---|
 | Question and notes in the same language (7 languages) | 0.933 | 0.948 | 0.919 | 0.942 |
-| Question in one language, notes in another | 0.580 | 0.924 | 0.561 | 0.892 |
-| Notes in five languages mixed | 0.698 | 0.879 | 0.616 | 0.833 |
+| Question in one language, notes in another | 0.580 | 0.925 | 0.561 | 0.893 |
+| Notes in five languages mixed | 0.698 | 0.880 | 0.616 | 0.834 |
 
 *`python -m experiments.multilingual_fusion`; write-up in `experiments/results/multilingual_fusion.md`.* Searches for a code or a name return the same as before. For another multilingual model, set [`[search] keyword_weight`](configuration.md#search) and check it on your own data.
 

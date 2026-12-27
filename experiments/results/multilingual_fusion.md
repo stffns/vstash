@@ -22,7 +22,8 @@ the low weight applies only when the keywords carry no real evidence
 (`vstash/fusion.py`):
 
 - the best keyword hit contains less than 60% of the query, weighed by IDF, and
-- the query has no rare code or name that is in the store.
+- the query has no rare code or name that is in the store (a code with several
+  parts, such as `ZX-4821`, must appear whole in some note).
 
 ## Results
 
@@ -34,11 +35,11 @@ is the rest. "Fixed 0.1" is the rejected variant.
 | NDCG@10 | Adaptive | Fixed 0.1 | Shipped | Shipped - adaptive |
 |---|---|---|---|---|
 | same / dev | 0.932 | 0.945 | 0.946 | +0.015 [+0.009, +0.020] |
-| same / held-out | 0.933 | 0.948 | 0.948 | +0.014 [+0.010, +0.018] |
-| cross / dev | 0.595 | 0.928 | 0.918 | +0.323 [+0.298, +0.347] |
-| cross / held-out | 0.580 | 0.932 | 0.924 | +0.344 [+0.322, +0.365] |
+| same / held-out | 0.933 | 0.948 | 0.948 | +0.015 [+0.011, +0.018] |
+| cross / dev | 0.595 | 0.928 | 0.918 | +0.323 [+0.298, +0.348] |
+| cross / held-out | 0.580 | 0.932 | 0.925 | +0.345 [+0.323, +0.366] |
 | mixed / dev | 0.720 | 0.912 | 0.888 | +0.168 [+0.140, +0.197] |
-| mixed / held-out | 0.698 | 0.912 | 0.879 | +0.182 [+0.161, +0.203] |
+| mixed / held-out | 0.698 | 0.912 | 0.880 | +0.182 [+0.162, +0.204] |
 
 | Found first / in top 5 | Adaptive | Fixed 0.1 | Shipped |
 |---|---|---|---|
@@ -52,11 +53,11 @@ is the rest. "Fixed 0.1" is the rejected variant.
 | NDCG@10 | Adaptive | Fixed 0.1 | Shipped | Shipped - adaptive |
 |---|---|---|---|---|
 | same / dev | 0.919 | 0.946 | 0.943 | +0.024 [+0.018, +0.030] |
-| same / held-out | 0.919 | 0.945 | 0.942 | +0.023 [+0.019, +0.028] |
+| same / held-out | 0.919 | 0.945 | 0.942 | +0.024 [+0.019, +0.028] |
 | cross / dev | 0.573 | 0.900 | 0.890 | +0.317 [+0.294, +0.340] |
-| cross / held-out | 0.561 | 0.901 | 0.892 | +0.331 [+0.311, +0.351] |
-| mixed / dev | 0.638 | 0.881 | 0.846 | +0.208 [+0.181, +0.237] |
-| mixed / held-out | 0.616 | 0.878 | 0.833 | +0.217 [+0.195, +0.240] |
+| cross / held-out | 0.561 | 0.901 | 0.893 | +0.332 [+0.312, +0.352] |
+| mixed / dev | 0.638 | 0.881 | 0.847 | +0.209 [+0.181, +0.238] |
+| mixed / held-out | 0.616 | 0.878 | 0.834 | +0.218 [+0.196, +0.240] |
 
 | Found first / in top 5 | Adaptive | Fixed 0.1 | Shipped |
 |---|---|---|---|

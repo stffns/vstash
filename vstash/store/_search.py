@@ -225,8 +225,21 @@ class _SearchEngineMixin:
         idf, _ = self._build_idf_cache()
         hit_terms = set(self._stem_terms([str(fts_rows[0]["text"])]))
         return has_keyword_evidence(
-            words, hit_terms, self._stem_terms, idf, max_idf=math.log(total_chunks)
+            words,
+            hit_terms,
+            self._stem_terms,
+            idf,
+            max_idf=math.log(total_chunks),
+            is_stored=self._phrase_is_stored,
         )
+
+    def _phrase_is_stored(self, phrase: str) -> bool:
+        """Whether some chunk contains the index terms of ``phrase`` in a row."""
+        quoted = '"' + phrase.replace('"', '""') + '"'
+        row = self._conn.execute(
+            "SELECT 1 FROM fts_chunks WHERE fts_chunks MATCH ? LIMIT 1", [quoted]
+        ).fetchone()
+        return row is not None
 
     def _fuse_rrf_scores(
         self,

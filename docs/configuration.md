@@ -295,7 +295,8 @@ The low weight is **not** applied, and adaptive RRF decides as before, when:
 - the best keyword hit contains at least 60% of the query (weighed by how rare
   each word is), or
 - the query has a rare code or name that is in the store: a word with a digit,
-  or with a capital letter past the first word. A name typed in lowercase inside
+  or with a capital letter past the first word. A code with several parts
+  (`ZX-4821`) must appear whole in some note. A name typed in lowercase inside
   a longer question is not recognised.
 
 It never raises the keyword weight, and does nothing when a call pins
