@@ -45,6 +45,13 @@ db_path = "~/.vstash/memory.db"
 # [search]
 # keyword_weight = 0.1        # or "adaptive"
 
+# Multilingual reranker (LightOn's mLateOn): puts the right note first more often.
+# Downloads 1.2 GB on first use and takes about 3 GB of RAM. Prepare an existing
+# store with `vstash rerank-index`.
+# [rerank]
+# enabled = true
+# candidates = 50             # results it re-orders
+
 # Local judge around `vstash ask` (pip install 'vstash[judge]'): a small decision model
 # (Liquid AI's open d1) checks whether memory holds the answer before calling the LLM,
 # and verifies each claim of the reply against the retrieved context afterwards.

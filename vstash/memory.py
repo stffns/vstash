@@ -384,6 +384,7 @@ class Memory:
         drop_stopwords: bool = False,
         min_vec_keep: int = 0,
         usage_prior: bool | None = None,
+        rerank: bool | None = None,
         min_relevance: Literal["high", "medium"] | None = None,
         include_retired: bool = False,
     ) -> SearchResults:
@@ -477,6 +478,10 @@ class Memory:
                 used (:meth:`mark_used`). ``None`` (default) follows the
                 ``[usage_prior] enabled`` config (off by default). Results
                 re-scored by the prior carry ``usage_boost``.
+            rerank: Re-order the first results with the optional multilingual
+                reranker (:mod:`vstash.rerank`). ``None`` (default) follows
+                ``[rerank] enabled`` (off by default). Reranked results carry
+                ``rerank_score``.
             min_relevance: Opt-in "nothing found" gate. ``None`` (default)
                 always returns up to ``top_k`` results. ``"medium"`` or
                 ``"high"`` returns an empty list when the best vector match
@@ -528,6 +533,7 @@ class Memory:
             drop_stopwords=drop_stopwords,
             min_vec_keep=min_vec_keep,
             usage_prior=usage_prior,
+            rerank=rerank,
             min_relevance=min_relevance,
             include_retired=include_retired,
         )

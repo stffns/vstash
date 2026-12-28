@@ -361,6 +361,20 @@ class SearchConfig(BaseModel):
     )
 
 
+class RerankConfig(BaseModel):
+    """Optional multilingual reranker, LightOn's mLateOn (``[rerank]``, see ``vstash.rerank``)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    enabled: bool = Field(default=False, description="Rerank adapter searches")
+    candidates: int = Field(
+        default=50,
+        ge=2,
+        le=500,
+        description="First results of the hybrid search to re-order (never below top_k)",
+    )
+
+
 class UsagePriorConfig(BaseModel):
     """Opt-in query-conditioned usage prior (``[usage_prior]``).
 
@@ -592,6 +606,7 @@ class VstashConfig(BaseModel):
     usage_prior: UsagePriorConfig = Field(default_factory=UsagePriorConfig)
     relevance: RelevanceConfig = Field(default_factory=RelevanceConfig)
     search: SearchConfig = Field(default_factory=SearchConfig)
+    rerank: RerankConfig = Field(default_factory=RerankConfig)
 
     @model_validator(mode="after")
     def _check_relevance_thresholds(self) -> VstashConfig:

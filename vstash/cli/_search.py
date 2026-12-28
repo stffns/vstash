@@ -17,7 +17,13 @@ from ..relevance import thresholds_for
 from .. import chat as chat_module
 from ..embed import embed_query
 from ..services import search_with_embedding
-from ..services.search import apply_usage_prior, usage_prior_pool, usage_prior_weights
+from ..services.search import (
+    apply_usage_prior,
+    rerank_pool,
+    usage_prior_pool,
+    usage_prior_weights,
+    use_reranker,
+)
 from ..store import relevance_tier
 from ..validation import LimitError, validate_search_input
 from ._app import (
@@ -302,8 +308,16 @@ def search(
         help="Also show claims that were superseded, refuted or expired "
         "(their status is shown next to the text).",
     ),
+    rerank: bool | None = typer.Option(
+        None,
+        "--rerank/--no-rerank",
+        help="Re-order the first results with the multilingual reranker "
+        "(default: [rerank] enabled in vstash.toml). Not available with --all-profiles.",
+    ),
 ) -> None:
     """Semantic search without LLM (free, local)."""
+    if rerank and all_profiles:
+        raise typer.BadParameter("--rerank does not work with --all-profiles")
     cfg, store = _get_store(warm=True, profile=_profile_from_ctx(ctx))
     _search_tagged: list[tuple[str, object]] | None = None
 
@@ -474,10 +488,13 @@ def search(
                 prior_weights = usage_prior_weights(
                     cfg=cfg, store=store, query_embedding=q_embedding
                 )
+                reranked = use_reranker(cfg, rerank)
                 chunks = store.search(
                     q_embedding,
                     query,
-                    top_k=usage_prior_pool(cfg, k, prior_weights),
+                    top_k=max(
+                        usage_prior_pool(cfg, k, prior_weights), rerank_pool(cfg, k, reranked)
+                    ),
                     collection=collection,
                     project=project,
                     layer=layer,
@@ -490,6 +507,10 @@ def search(
                     exact_match_case_sensitive=exact_match_case_sensitive,
                     include_retired=include_retired,
                 )
+                if reranked:
+                    from ..rerank import rerank as rerank_results
+
+                    chunks = rerank_results(store, query, chunks)
                 if prior_weights:
                     chunks = apply_usage_prior(
                         store=store,
@@ -498,6 +519,7 @@ def search(
                         beta=cfg.usage_prior.beta,
                         top_k=k,
                     )
+                chunks = chunks[:k]
 
         if not chunks:
             if not all_profiles:
@@ -656,6 +678,9 @@ def search(
                         )
                     else:
                         lines.append("  Usage:   no boost (not used by similar past searches)")
+
+                if c.rerank_score is not None:
+                    lines.append(f"  Rerank:  {c.rerank_score:.3f} (decides the order)")
 
                 for line in lines:
                     console.print(f"[dim]{line}[/dim]")

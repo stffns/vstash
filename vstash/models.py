@@ -143,6 +143,14 @@ class SearchResult(BaseModel):
             "run for this search (off, or no similar past search)."
         ),
     )
+    rerank_score: float | None = Field(
+        default=None,
+        description=(
+            "Similarity the optional reranker ranked this result by (0-1, higher = "
+            "closer). ``None`` when it did not run. ``score`` keeps the scale of the "
+            "fused ranking."
+        ),
+    )
 
 
 class SearchResults(list):  # list[SearchResult]

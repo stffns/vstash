@@ -101,6 +101,7 @@ def search_with_embedding(
     min_vec_keep: int = 0,
     log_usage: bool = True,
     usage_prior: bool | None = None,
+    rerank: bool | None = None,
     min_relevance: Literal["high", "medium"] | None = None,
     include_retired: bool = False,
 ) -> SearchResults:
@@ -172,6 +173,11 @@ def search_with_embedding(
             candidates are re-scored and cut to ``top_k``; each returned
             result carries ``usage_boost``. Without a similar past search
             the ranking is exactly the prior-off ranking.
+        rerank: Re-order the first ``[rerank] candidates`` results with the
+            optional reranker (:mod:`vstash.rerank`) before the ``top_k``
+            cut. ``None`` (default) follows ``cfg.rerank.enabled``, except
+            when the caller asks for an order the reranker would undo
+            (``recency_boost``, ``fts_only``). Runs before the usage prior.
         min_relevance: Opt-in "nothing found" gate. ``None`` (default)
             always returns up to ``top_k`` results, however weak. With
             ``"medium"`` or ``"high"``, the whole result list is dropped
@@ -253,10 +259,12 @@ def search_with_embedding(
         cfg=cfg, store=store, query_embedding=q_embedding, enabled=usage_prior
     )
 
+    reranked = use_reranker(cfg, rerank, retrieval_mode=mode, recency_boost=recency_boost)
+
     results = store.search(
         query_embedding=q_embedding,
         query_text=query,
-        top_k=usage_prior_pool(cfg, top_k, prior_weights),
+        top_k=max(usage_prior_pool(cfg, top_k, prior_weights), rerank_pool(cfg, top_k, reranked)),
         vec_weight=vec_weight,
         fts_weight=fts_weight,
         retrieval_mode=mode,
@@ -278,6 +286,10 @@ def search_with_embedding(
         include_retired=include_retired,
         **extra_kwargs,
     )
+    if reranked:
+        from ..rerank import rerank as rerank_results
+
+        results = rerank_results(store, query, results)
     if prior_weights:
         results = apply_usage_prior(
             store=store,
@@ -286,6 +298,7 @@ def search_with_embedding(
             beta=cfg.usage_prior.beta,
             top_k=top_k,
         )
+    results = results[:top_k]
 
     if min_relevance is not None and mode != "fts_only" and results:
         from ..store import relevance_tier
@@ -336,6 +349,32 @@ def _log_search(
     except Exception:
         logger.warning("usage log: could not record search event", exc_info=True)
         return None
+
+
+def use_reranker(
+    cfg: VstashConfig,
+    rerank: bool | None,
+    *,
+    retrieval_mode: str = "hybrid",
+    recency_boost: float = 0.0,
+) -> bool:
+    """Whether a search runs the optional reranker.
+
+    An explicit ``rerank`` wins. Otherwise ``[rerank] enabled`` decides, but
+    not for a search that asks for an order the reranker would undo: the
+    newest first (``recency_boost``) or literal keywords (``fts_only``).
+    """
+    if rerank is not None:
+        return rerank
+    # ``is True``: a mocked or mis-typed config must not turn it on.
+    return cfg.rerank.enabled is True and retrieval_mode != "fts_only" and recency_boost <= 0.0
+
+
+def rerank_pool(cfg: VstashConfig, top_k: int, reranked: bool) -> int:
+    """``top_k`` to ask the store for: the candidates when the reranker will run."""
+    if not reranked:
+        return top_k
+    return max(top_k, min(cfg.rerank.candidates, cfg.limits.max_top_k))
 
 
 def usage_prior_weights(

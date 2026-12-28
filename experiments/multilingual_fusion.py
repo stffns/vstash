@@ -120,12 +120,14 @@ def _ndcg(ranking: list[int], relevant: int) -> float:
     return 1 / math.log2(ranking.index(relevant) + 2) if relevant in ranking else 0.0
 
 
-def _exact(model: str, passages: list[str], vectors: list) -> dict:
-    """Share of invented codes and surnames found first / in the top 5."""
-    from vstash.embed import embed_query, embed_texts
+def plant_lookups(passages: list[str]) -> tuple[list[int], list[str], dict[str, list[str]]]:
+    """Give ``N_EXACT`` passages an invented code and surname.
 
+    Returns the passages chosen, all the texts, and per kind of lookup one
+    query for each chosen passage.
+    """
     rng = random.Random(7)
-    texts, vectors = list(passages), list(vectors)
+    texts = list(passages)
     chosen = rng.sample(range(len(texts)), N_EXACT)
     queries: dict[str, list[str]] = {
         "code": [],
@@ -141,6 +143,15 @@ def _exact(model: str, passages: list[str], vectors: list) -> dict:
         queries["code in question"].append(f"¿Qué decía la nota con la referencia {code}?")
         queries["name"].append(name)
         queries["name in question"].append(f"¿Qué asunto lleva {name}?")
+    return chosen, texts, queries
+
+
+def _exact(model: str, passages: list[str], vectors: list) -> dict:
+    """Share of invented codes and surnames found first / in the top 5."""
+    from vstash.embed import embed_query, embed_texts
+
+    chosen, texts, queries = plant_lookups(passages)
+    vectors = list(vectors)
     for i, vec in zip(chosen, embed_texts([texts[i] for i in chosen], model), strict=True):
         vectors[i] = vec
     out = {}

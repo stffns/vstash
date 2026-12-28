@@ -2230,6 +2230,55 @@ class VstashStore(_IndexBackendMixin, _IntegrityMixin, _SchemaManagerMixin, _Sea
         ).fetchall()
         return {int(r[0]): str(r[1]) for r in rows}
 
+    def rerank_vectors(self, chunk_ids: Sequence[int], model: str) -> dict[int, np.ndarray]:
+        """Stored reranker token vectors (float16) made by ``model``, by chunk id."""
+        out: dict[int, np.ndarray] = {}
+        ids = [int(c) for c in chunk_ids]
+        for i in range(0, len(ids), _SQLITE_PARAM_BATCH):
+            batch = ids[i : i + _SQLITE_PARAM_BATCH]
+            rows = self._conn.execute(
+                "SELECT chunk_id, vectors FROM rerank_vectors "
+                f"WHERE chunk_id IN ({','.join('?' * len(batch))}) AND model = ?",
+                [*batch, model],
+            ).fetchall()
+            for chunk_id, blob in rows:
+                out[int(chunk_id)] = np.frombuffer(blob, dtype=np.float16).reshape(-1, 128)
+        return out
+
+    def save_rerank_vectors(self, vectors: dict[int, np.ndarray], model: str) -> None:
+        """Store reranker token vectors, replacing those of another model."""
+        rows = [
+            (model, np.asarray(v, dtype=np.float16).tobytes(), int(c)) for c, v in vectors.items()
+        ]
+        with self._write_lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                # From ``chunks``: one deleted since it was read is skipped.
+                self._conn.executemany(
+                    "INSERT OR REPLACE INTO rerank_vectors (chunk_id, model, vectors) "
+                    "SELECT id, ?, ? FROM chunks WHERE id = ?",
+                    rows,
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+
+    def chunks_without_rerank_vectors(self, model: str, limit: int) -> dict[int, str]:
+        """Up to ``limit`` chunks (id -> text) with no token vectors made by ``model``."""
+        rows = self._conn.execute(
+            "SELECT c.id, c.text FROM chunks c WHERE NOT EXISTS "
+            "(SELECT 1 FROM rerank_vectors r WHERE r.chunk_id = c.id AND r.model = ?) "
+            "ORDER BY c.id LIMIT ?",
+            [model, limit],
+        ).fetchall()
+        return {int(r[0]): str(r[1]) for r in rows}
+
+    def clear_rerank_vectors(self) -> int:
+        """Delete every reranker token vector; returns how many chunks had them."""
+        with self._write_lock:
+            return int(self._conn.execute("DELETE FROM rerank_vectors").rowcount)
+
     def export_usage_labels(
         self,
         *,

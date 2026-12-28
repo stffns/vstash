@@ -303,6 +303,68 @@ It never raises the keyword weight, and does nothing when a call pins
 `vec_weight` / `fts_weight` or uses another `retrieval_mode`. No reindex is
 needed. Measured in `experiments/results/multilingual_fusion.md`.
 
+## `[rerank]`
+
+Optional second step: LightOn's multilingual mLateOn (Apache 2.0) re-orders the
+first results of the hybrid search by comparing the query with each text token
+by token. Off by default.
+
+```toml
+[rerank]
+enabled = true
+# candidates = 50
+```
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | bool | `false` | Rerank adapter searches (SDK, MCP, web, CLI `search` / `ask`). `Memory.search(..., rerank=True/False)` and `vstash search --rerank/--no-rerank` override it per call. |
+| `candidates` | int 2-500 | `50` | First results that are re-ordered (clamped to `limits.max_top_k`, never below `top_k`). Fewer is faster on texts seen for the first time, but vague questions gain less. |
+
+It only re-orders what the hybrid search finds. With an English-only embedding
+model such as the default BGE-small, a note in another language may never reach
+the candidates: for memories in several languages, use it together with a
+[multilingual embedding model](embedding-models.md#memories-in-several-languages).
+With notes in five languages mixed, BGE-small goes from 0.420 to 0.705 NDCG@10;
+mDenseOn, from 0.838 to 0.967.
+
+**Before turning it on**, run it once over your store:
+
+```bash
+vstash rerank-index
+```
+
+It downloads the model (1.2 GB) and stores the token vectors of every chunk.
+Without it searches still work, but each one encodes the candidates that no
+earlier search saw: about 0.5 s for 50 short notes, 8 s for 50 long passages.
+Chunks added later are encoded the first time they are candidates, or by running
+the command again. `vstash rerank-index --clear` deletes the vectors.
+
+**Cost** on an Apple M5 Max CPU:
+
+| | Short notes | Long passages (~500 tokens) |
+|---|---|---|
+| Extra time per search, vectors stored | 11 ms | 19 ms |
+| Encoding, per text | 9 ms | 0.14 s |
+| Extra disk, per text | 13 KB | 194 KB |
+
+It also takes about 3 GB of RAM (up to 5 GB while encoding very long chunks) and
+0.7 s to load, which `vstash search` pays on every run and a long-lived process
+(MCP, web, SDK) once.
+
+**How it orders.** Texts that contain the whole query go first, so a code or a
+surname on its own still finds its text; the rest follow by similarity. Each
+result carries `rerank_score` (0-1, printed by `vstash search --explain`), while
+`score` keeps the scale of the hybrid ranking. The usage prior applies
+afterwards. Only the first 4096 tokens of a chunk are read.
+
+**When it does not run.** With `recency_boost` or `retrieval_mode="fts_only"`
+the setting is ignored, because the caller asked for another order (an explicit
+`rerank=True` still runs it). Federated search (`--all-profiles`) and the
+journal never rerank. If the model fails to download or load, vstash logs a
+warning and returns the hybrid ranking.
+
+Measured in `experiments/results/rerank_mlateon.md`.
+
 ## `[scoring]` (removed)
 
 The frequency+decay scoring pipeline was removed in v0.18.0 (replaced by the simpler `[recency]` boost in v0.19.0), and its config model was dropped entirely afterwards — all `[scoring]` parameters had been silently ignored since v0.18.0. A `[scoring]` section in an existing `vstash.toml` is now reported as an unknown section (warn-on-unknown), not an error, so old files still load. Use `mmr_lambda` per-call on `search()` for intra-document dedup tuning.

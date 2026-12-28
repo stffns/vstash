@@ -1,5 +1,5 @@
 """``vstash`` lifecycle / maintenance commands (#284): forget, update, compact,
-check, config, reindex, rebuild-fts, watch, serve.
+check, config, reindex, rebuild-fts, rerank-index, watch, serve.
 
 Imported by ``vstash/cli/__init__.py`` so the ``@app.command()`` decorators
 register on the shared Typer ``app``.
@@ -351,6 +351,8 @@ def show_config(ctx: typer.Context) -> None:
             f"[bold]Keyword tokenizer:[/bold] "
             f"{cfg.storage.fts_tokenizer or 'not set (keeps the index as it is)'}\n"
             f"[bold]Keyword weight:[/bold] {'adaptive' if weight is None else weight}\n"
+            f"[bold]Reranker:[/bold] "
+            f"{f'on, {cfg.rerank.candidates} candidates' if cfg.rerank.enabled else 'off'}\n"
             f"[bold]Cerebras key:[/bold] {'set ✓' if cfg.cerebras_api_key else 'not set ✗'}\n"
             f"[bold]OpenAI key:[/bold] {'set ✓' if cfg.openai_api_key else 'not set ✗'}",
             title="[bold cyan]vstash Config[/bold cyan]",
@@ -491,6 +493,45 @@ def rebuild_fts(
             return
         store.rebuild_fts(target)
     console.print(f"[bold green]Done![/bold green] Keyword index: {previous} -> {target}")
+
+
+# ------------------------------------------------------------------ #
+# vstash rerank-index                                                  #
+# ------------------------------------------------------------------ #
+
+
+@app.command(name="rerank-index")
+def rerank_index(
+    ctx: typer.Context,
+    clear: bool = typer.Option(
+        False, "--clear", help="Delete the stored token vectors and shrink the database"
+    ),
+) -> None:
+    """Prepare the whole store for the reranker, so no search has to wait.
+
+    Without it, a search encodes the candidates that no earlier search saw.
+    Downloads the model (1.2 GB) the first time. Can be interrupted: the next
+    run continues where it stopped.
+    """
+    from ..rerank import index_store
+
+    _cfg, store = _get_store(profile=_profile_from_ctx(ctx))
+    with store:
+        if clear:
+            removed = store.clear_rerank_vectors()
+            store.vacuum()
+            console.print(f"[bold green]Done![/bold green] Token vectors of {removed} chunks gone")
+            return
+        with console.status("[dim]Encoding chunks...[/dim]", spinner="dots") as status:
+            total = 0
+
+            def progress(n: int) -> None:
+                nonlocal total
+                total += n
+                status.update(f"[dim]Encoding chunks... {total}[/dim]")
+
+            done = index_store(store, progress)
+    console.print(f"[bold green]Done![/bold green] {done} chunks encoded for the reranker")
 
 
 # ------------------------------------------------------------------ #
