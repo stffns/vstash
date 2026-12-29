@@ -16,6 +16,7 @@ All notable changes to vstash are documented here.
 
 ### Fixed
 
+- A search with a large `top_k` (from 410 on a store of 12,300 chunks) failed with `k value in knn query too large`: it asked sqlite-vec for more than the 4,096 neighbours it accepts.  The number is now capped.
 - The fastembed drift warning on the multilingual models fired on any version change (0.9.1 -> 0.10.0) and asked for a reindex that was not needed.  It now fires only when the versions sit on different sides of 0.5.2, where the pooling changed, or cannot be parsed.
 - `vstash reindex` did not record the new model, so the "embedding model mismatch, run `vstash reindex`" warning stayed after following it.  `VstashStore.reindex(model_name=...)` now stores the model and fastembed version in the same transaction.
 

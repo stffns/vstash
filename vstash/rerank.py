@@ -19,8 +19,8 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 import threading
+import unicodedata
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -89,7 +89,9 @@ def _encode(texts: list[str], marker: int) -> list[np.ndarray]:
         for row, i in enumerate(batch):
             input_ids[row, : len(ids[i])] = ids[i]
             mask[row, : len(ids[i])] = 1
-        (vectors,) = session.run(None, {"input_ids": input_ids, "attention_mask": mask})
+        # One batch at a time per process: a single one can need 5 GB.
+        with _model_lock:
+            (vectors,) = session.run(None, {"input_ids": input_ids, "attention_mask": mask})
         for row, i in enumerate(batch):
             v = vectors[row, : len(ids[i])]
             out[i] = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
@@ -111,12 +113,55 @@ def similarity(query: np.ndarray, passage: np.ndarray) -> float:
     return float((query @ passage.astype(np.float32).T).max(axis=1).mean())
 
 
-def _literal(query: str) -> re.Pattern[str]:
-    """Matches texts that contain the whole query, ignoring case and outer punctuation."""
-    words = re.sub(r"^\W+|\W+$", "", query).split()
-    # No words: a pattern that matches nothing.
-    body = r"\s+".join(map(re.escape, words)) or "(?!)"
-    return re.compile(rf"(?<!\w){body}(?!\w)", re.IGNORECASE)
+# Punctuation around a query that is not part of it. What can belong to an
+# identifier stays: "C++", "C#", ".NET", "--flag".
+_QUOTES = "\"'`«»“”‘’„「」『』"
+_OPENING = " ¿¡([{（【" + _QUOTES
+_CLOSING = " ?!.,;:…)]}）】？！。、，；：" + _QUOTES
+# Scripts that put no space between words, or (Korean) between a word and its particles.
+_UNSPACED = (
+    "CJK",
+    "IDEOGRAPHIC",
+    "HIRAGANA",
+    "KATAKANA",
+    "HANGUL",
+    "THAI",
+    "LAO",
+    "KHMER",
+    "MYANMAR",
+)
+
+
+def _normalize(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
+def _in_spaced_word(char: str) -> bool:
+    """Whether ``char`` belongs to a word of a script that separates words with spaces."""
+    if char == "_":
+        return True
+    # Letters, numbers, and the marks that are part of a word in Hindi or Arabic.
+    return unicodedata.category(char)[0] in "LNM" and not unicodedata.name(char, "").startswith(
+        _UNSPACED
+    )
+
+
+def _contains(text: str, query: str) -> bool:
+    """Whether ``text`` has the whole ``query``, and not as a piece of a longer word.
+
+    Both normalized. Where words are not separated by spaces, any occurrence counts.
+    """
+    start = text.find(query) if query else -1
+    while start >= 0:
+        before, after = text[:start][-1:], text[start + len(query) :][:1]
+        joined_before = before and _in_spaced_word(before) and _in_spaced_word(query[0])
+        joined_after = after and (
+            after in "+#" or (_in_spaced_word(after) and _in_spaced_word(query[-1]))
+        )
+        if not joined_before and not joined_after:
+            return True
+        start = text.find(query, start + 1)
+    return False
 
 
 def rerank(store: VstashStore, query: str, results: list[SearchResult]) -> list[SearchResult]:
@@ -130,21 +175,17 @@ def rerank(store: VstashStore, query: str, results: list[SearchResult]) -> list[
     the fused ranking, handed out again in the new order, so it still falls
     along the list and stays on the scale its other users expect.
 
-    A failure (no network for the first download, not enough memory) leaves
-    the results as they came: a broken reranker must not break the search.
+    Raises when the model fails (no network for the first download, not enough
+    memory); ``services.search.ranked_search`` then answers without it.
     """
     if len(results) < 2:
         return results
-    try:
-        with Timer(RERANK_LATENCY_METRIC):
-            vectors = _candidate_vectors(store, results)
-            q = encode_query(query)
-            scores = [similarity(q, vectors[r.chunk_id]) for r in results]
-    except Exception:
-        logger.warning("rerank: failed; keeping the hybrid ranking", exc_info=True)
-        return results
-    literal = _literal(query)
-    has_query = [literal.search(r.text) is not None for r in results]
+    with Timer(RERANK_LATENCY_METRIC):
+        vectors = _candidate_vectors(store, results)
+        q = encode_query(query)
+        scores = [similarity(q, vectors[r.chunk_id]) for r in results]
+    literal = _normalize(query).lstrip(_OPENING).rstrip(_CLOSING)
+    has_query = [_contains(_normalize(r.text), literal) for r in results]
     # Stable: ties keep the hybrid order.
     order = sorted(range(len(results)), key=lambda i: (not has_query[i], -scores[i]))
     fused = sorted((r.score for r in results), reverse=True)
@@ -175,8 +216,9 @@ def index_store(store: VstashStore, progress: Callable[[int], None] | None = Non
 
     Saves as it goes, so an interrupted run continues where it stopped.
     """
-    done = 0
-    while chunks := store.chunks_without_rerank_vectors(VECTORS_KEY, _INDEX_CHUNKS):
+    done = last = 0
+    while chunks := store.chunks_without_rerank_vectors(VECTORS_KEY, _INDEX_CHUNKS, after=last):
+        last = max(chunks)
         encoded = encode_passages(list(chunks.values()))
         store.save_rerank_vectors(dict(zip(chunks, encoded, strict=True)), VECTORS_KEY)
         done += len(chunks)

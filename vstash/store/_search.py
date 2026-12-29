@@ -810,6 +810,7 @@ class _SearchEngineMixin:
                     query_embedding, vec_pool, vec_clause, filter_params
                 )
             else:
+                vec_pool = min(vec_pool, _VEC_KNN_MAX_K)
                 vec_rows = self._conn.execute(
                     f"""
                     SELECT c.id, c.text, d.title, d.path, c.seq, v.distance, d.added_at, d.collection, d.tags, d.layer,

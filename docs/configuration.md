@@ -352,7 +352,9 @@ It also takes about 3 GB of RAM (up to 5 GB while encoding very long chunks) and
 (MCP, web, SDK) once.
 
 **How it orders.** Texts that contain the whole query go first, so a code or a
-surname on its own still finds its text; the rest follow by similarity. Each
+surname on its own still finds its text; the rest follow by similarity. The
+query must not be a piece of a longer word (`C` is not in `C++`), except in
+scripts without spaces between words, such as Japanese or Thai. Each
 result carries `rerank_score` (0-1, printed by `vstash search --explain`), while
 `score` keeps the scale of the hybrid ranking. The usage prior applies
 afterwards. Only the first 4096 tokens of a chunk are read.
@@ -360,8 +362,14 @@ afterwards. Only the first 4096 tokens of a chunk are read.
 **When it does not run.** With `recency_boost` or `retrieval_mode="fts_only"`
 the setting is ignored, because the caller asked for another order (an explicit
 `rerank=True` still runs it). Federated search (`--all-profiles`) and the
-journal never rerank. If the model fails to download or load, vstash logs a
-warning and returns the hybrid ranking.
+journal never rerank. Neither does a search that `min_relevance` empties. If the
+model fails to download or load, vstash logs a warning and returns what the
+search would have returned without it.
+
+**Miss analysis stops before it.** `vstash why`, `Memory.miss_analysis` and the
+MCP and web versions trace the hybrid search only, so with the reranker on they
+can disagree with what a search returns. `vstash search --miss` asks for
+`--no-rerank` in that case.
 
 Measured in `experiments/results/rerank_mlateon.md`.
 

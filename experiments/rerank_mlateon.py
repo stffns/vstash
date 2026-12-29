@@ -9,6 +9,9 @@ codes and surnames, alone and inside a question.
     python -m experiments.rerank_mlateon [--models ...]
     python -m experiments.rerank_mlateon --report
 
+It calls the reranker directly, so a model that fails stops the run instead of
+being measured as the hybrid search.
+
 Results go to ``experiments/results/rerank_mlateon.json``. About 10 minutes per
 model on an M5 Max, on the CPU.
 """

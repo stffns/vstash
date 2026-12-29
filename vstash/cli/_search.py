@@ -6,6 +6,7 @@ The retrieval-facing CLI surface. Imported by ``vstash/cli/__init__.py`` so the
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 import typer
@@ -17,13 +18,7 @@ from ..relevance import thresholds_for
 from .. import chat as chat_module
 from ..embed import embed_query
 from ..services import search_with_embedding
-from ..services.search import (
-    apply_usage_prior,
-    rerank_pool,
-    usage_prior_pool,
-    usage_prior_weights,
-    use_reranker,
-)
+from ..services.search import ranked_search, usage_prior_weights, use_reranker
 from ..store import relevance_tier
 from ..validation import LimitError, validate_search_input
 from ._app import (
@@ -350,6 +345,12 @@ def search(
             # the trace report a document as present that the real deduped
             # query drops.
             raise _miss_error("--dedup is not supported with --miss / --miss-chunk.")
+        if use_reranker(cfg, rerank):
+            # Same reason: the trace ends before the reranker.
+            raise _miss_error(
+                "--miss / --miss-chunk do not cover the reranker. "
+                "Add --no-rerank to diagnose the hybrid search on its own."
+            )
         with store:
             k = top_k or cfg.chunking.top_k
             # Normalize the path the same way add() does
@@ -488,13 +489,10 @@ def search(
                 prior_weights = usage_prior_weights(
                     cfg=cfg, store=store, query_embedding=q_embedding
                 )
-                reranked = use_reranker(cfg, rerank)
-                chunks = store.search(
+                search_store = partial(
+                    store.search,
                     q_embedding,
                     query,
-                    top_k=max(
-                        usage_prior_pool(cfg, k, prior_weights), rerank_pool(cfg, k, reranked)
-                    ),
                     collection=collection,
                     project=project,
                     layer=layer,
@@ -507,19 +505,15 @@ def search(
                     exact_match_case_sensitive=exact_match_case_sensitive,
                     include_retired=include_retired,
                 )
-                if reranked:
-                    from ..rerank import rerank as rerank_results
-
-                    chunks = rerank_results(store, query, chunks)
-                if prior_weights:
-                    chunks = apply_usage_prior(
-                        store=store,
-                        results=chunks,
-                        weights=prior_weights,
-                        beta=cfg.usage_prior.beta,
-                        top_k=k,
-                    )
-                chunks = chunks[:k]
+                chunks = ranked_search(
+                    cfg=cfg,
+                    store=store,
+                    query=query,
+                    top_k=k,
+                    fetch=lambda n: search_store(top_k=n),
+                    prior_weights=prior_weights,
+                    reranked=use_reranker(cfg, rerank),
+                )
 
         if not chunks:
             if not all_profiles:

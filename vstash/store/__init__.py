@@ -2264,13 +2264,18 @@ class VstashStore(_IndexBackendMixin, _IntegrityMixin, _SchemaManagerMixin, _Sea
                 self._conn.rollback()
                 raise
 
-    def chunks_without_rerank_vectors(self, model: str, limit: int) -> dict[int, str]:
-        """Up to ``limit`` chunks (id -> text) with no token vectors made by ``model``."""
+    def chunks_without_rerank_vectors(
+        self, model: str, limit: int, after: int = 0
+    ) -> dict[int, str]:
+        """Up to ``limit`` chunks (id -> text) with no token vectors made by ``model``.
+
+        In id order, from the first id above ``after``.
+        """
         rows = self._conn.execute(
-            "SELECT c.id, c.text FROM chunks c WHERE NOT EXISTS "
+            "SELECT c.id, c.text FROM chunks c WHERE c.id > ? AND NOT EXISTS "
             "(SELECT 1 FROM rerank_vectors r WHERE r.chunk_id = c.id AND r.model = ?) "
             "ORDER BY c.id LIMIT ?",
-            [model, limit],
+            [after, model, limit],
         ).fetchall()
         return {int(r[0]): str(r[1]) for r in rows}
 

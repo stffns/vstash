@@ -261,10 +261,10 @@ def search_with_embedding(
 
     reranked = use_reranker(cfg, rerank, retrieval_mode=mode, recency_boost=recency_boost)
 
-    results = store.search(
+    search = functools.partial(
+        store.search,
         query_embedding=q_embedding,
         query_text=query,
-        top_k=max(usage_prior_pool(cfg, top_k, prior_weights), rerank_pool(cfg, top_k, reranked)),
         vec_weight=vec_weight,
         fts_weight=fts_weight,
         retrieval_mode=mode,
@@ -286,26 +286,27 @@ def search_with_embedding(
         include_retired=include_retired,
         **extra_kwargs,
     )
-    if reranked:
-        from ..rerank import rerank as rerank_results
 
-        results = rerank_results(store, query, results)
-    if prior_weights:
-        results = apply_usage_prior(
-            store=store,
-            results=results,
-            weights=prior_weights,
-            beta=cfg.usage_prior.beta,
-            top_k=top_k,
-        )
-    results = results[:top_k]
+    def fetch(n: int) -> list[SearchResult]:
+        found = search(top_k=n)
+        # Judged here, so a search that finds nothing does not pay for the reranker.
+        if min_relevance is not None and mode != "fts_only" and found:
+            from ..store import relevance_tier
 
-    if min_relevance is not None and mode != "fts_only" and results:
-        from ..store import relevance_tier
+            tier = relevance_tier(store.last_best_distance, thresholds_for(cfg))
+            if _TIER_RANK[tier] < _TIER_RANK[min_relevance]:
+                return []
+        return found
 
-        tier = relevance_tier(store.last_best_distance, thresholds_for(cfg))
-        if _TIER_RANK[tier] < _TIER_RANK[min_relevance]:
-            results = []
+    results = ranked_search(
+        cfg=cfg,
+        store=store,
+        query=query,
+        top_k=top_k,
+        fetch=fetch,
+        prior_weights=prior_weights,
+        reranked=reranked,
+    )
 
     # Log the ranked list BEFORE context expansion: expansion only widens
     # each result's text, the chunk ids / ranks the caller acts on are the
@@ -368,6 +369,47 @@ def use_reranker(
         return rerank
     # ``is True``: a mocked or mis-typed config must not turn it on.
     return cfg.rerank.enabled is True and retrieval_mode != "fts_only" and recency_boost <= 0.0
+
+
+def ranked_search(
+    *,
+    cfg: VstashConfig,
+    store: VstashStore,
+    query: str,
+    top_k: int,
+    fetch: Callable[[int], list[SearchResult]],
+    prior_weights: dict[str, float],
+    reranked: bool,
+) -> list[SearchResult]:
+    """The ``top_k`` results of a search after the optional reranker and usage prior.
+
+    ``fetch(n)`` runs the hybrid search with ``top_k=n``. It runs once, with the
+    larger of the two pools, and each step works on the first results it asked
+    for. If the reranker fails, the search is the one it would have been without
+    it: a larger ``top_k`` also changes what the hybrid search ranks, so it runs
+    again when only the reranker needed the larger pool.
+    """
+    prior_pool = usage_prior_pool(cfg, top_k, prior_weights)
+    pool = rerank_pool(cfg, top_k, reranked)
+    results = fetch(max(prior_pool, pool))
+    if reranked:
+        from ..rerank import rerank as rerank_results
+
+        try:
+            results = rerank_results(store, query, results[:pool]) + results[pool:]
+        except Exception:
+            logger.warning("rerank: failed; keeping the hybrid ranking", exc_info=True)
+            if pool > prior_pool:
+                results = fetch(prior_pool)
+    if prior_weights:
+        results = apply_usage_prior(
+            store=store,
+            results=results[:prior_pool],
+            weights=prior_weights,
+            beta=cfg.usage_prior.beta,
+            top_k=top_k,
+        )
+    return results[:top_k]
 
 
 def rerank_pool(cfg: VstashConfig, top_k: int, reranked: bool) -> int:
