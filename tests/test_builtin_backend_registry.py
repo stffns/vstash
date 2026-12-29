@@ -295,6 +295,7 @@ class TestRegressionsAgainstOldDispatch:
             ("google/embeddinggemma-300m", "gemma"),
             ("jinaai/jina-embeddings-v5-text-nano-retrieval", "jina_v5"),
             ("lightonai/mDenseOn", "mdenseon"),
+            ("hotchpotch/bekko-embedding-v1-a25m", "bekko"),
             # Its siblings are other architectures, not this backend.
             ("lightonai/mLateOn", "default"),
             # Only pinned v5 names take the jina_v5 path; older Jina models

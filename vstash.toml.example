@@ -41,7 +41,7 @@ db_path = "~/.vstash/memory.db"
 # fts_tokenizer = "porter unicode61 remove_diacritics 2"
 
 # Keyword search weight when the query's keywords carry no real evidence.
-# Default: 0.1 for the multilingual Jina v5 nano and mDenseOn, adaptive for the rest.
+# Default: 0.1 for the multilingual Jina v5 nano, mDenseOn and bekko, adaptive for the rest.
 # [search]
 # keyword_weight = 0.1        # or "adaptive"
 

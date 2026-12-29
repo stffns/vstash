@@ -66,6 +66,24 @@ is the rest. "Fixed 0.1" is the rejected variant.
 | name | 100% / 100% | 42% / 47% | 100% / 100% |
 | name in question | 56% / 75% | 33% / 43% | 56% / 75% |
 
+### `hotchpotch/bekko-embedding-v1-a25m` (added 2026-12-29)
+
+| NDCG@10 | Adaptive | Fixed 0.1 | Shipped | Shipped - adaptive |
+|---|---|---|---|---|
+| same / dev | 0.917 | 0.930 | 0.931 | +0.014 [+0.009, +0.020] |
+| same / held-out | 0.916 | 0.932 | 0.932 | +0.016 [+0.011, +0.020] |
+| cross / dev | 0.574 | 0.881 | 0.872 | +0.298 [+0.275, +0.321] |
+| cross / held-out | 0.563 | 0.885 | 0.880 | +0.317 [+0.297, +0.337] |
+| mixed / dev | 0.657 | 0.855 | 0.829 | +0.172 [+0.146, +0.198] |
+| mixed / held-out | 0.637 | 0.858 | 0.822 | +0.184 [+0.164, +0.206] |
+
+| Found first / in top 5 | Adaptive | Fixed 0.1 | Shipped |
+|---|---|---|---|
+| code | 100% / 100% | 62% / 67% | 100% / 100% |
+| code in question | 58% / 70% | 39% / 47% | 58% / 70% |
+| name | 100% / 100% | 79% / 83% | 100% / 100% |
+| name in question | 79% / 94% | 63% / 79% | 79% / 94% |
+
 The rule gives up part of what the fixed weight gains on mixed languages
 (-0.03 to -0.05) in exchange for lookups that match adaptive RRF exactly. A
 stricter variant, which also required the code or name to be in the best

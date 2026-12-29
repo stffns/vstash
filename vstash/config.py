@@ -105,9 +105,11 @@ class EmbeddingsConfig(BaseModel):
         best measured on Spanish retrieval; CC BY-NC 4.0)
       - ``lightonai/mDenseOn`` (768 dims, 9 languages, Apache 2.0; needs a one-time
         ONNX export, see ``docs/embedding-models.md``)
+      - ``hotchpotch/bekko-embedding-v1-a25m`` (384 dims, 100+ languages, MIT; the
+        light multilingual option)
 
     **Tip**: For multilingual corpora, set
-    ``model = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"``
+    ``model = "hotchpotch/bekko-embedding-v1-a25m"``
     in ``vstash.toml`` and run ``vstash reindex`` to re-embed existing chunks.
     """
 
@@ -115,7 +117,7 @@ class EmbeddingsConfig(BaseModel):
 
     model: str = Field(
         default="BAAI/bge-small-en-v1.5",
-        description="FastEmbed model name (use paraphrase-multilingual-MiniLM-L12-v2 for multilingual)",
+        description="Embedding model name (use hotchpotch/bekko-embedding-v1-a25m for multilingual)",
     )
     backend: Literal["onnx", "mlx", "auto"] = Field(
         default="auto",

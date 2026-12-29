@@ -49,6 +49,18 @@
       "doc_ms_200w": 29.4,
       "doc_ms_500w": 84.4,
       "peak_mb_indexing": 2369
+    },
+    {
+      "model": "hotchpotch/bekko-embedding-v1-a25m",
+      "dim": 384,
+      "load_s": 0.5,
+      "query_ms_p50": 2.14,
+      "query_ms_p95": 2.39,
+      "peak_mb_querying": 780,
+      "doc_ms_50w": 2.5,
+      "doc_ms_200w": 9.7,
+      "doc_ms_500w": 24.8,
+      "peak_mb_indexing": 1223
     }
   ]
 }

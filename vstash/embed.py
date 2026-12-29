@@ -20,11 +20,13 @@ import os
 import platform
 import threading
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
+    import numpy as np
+
     from fastembed import TextEmbedding
 
 _logger = logging.getLogger(__name__)
@@ -258,6 +260,8 @@ KNOWN_DIMS: dict[str, int] = {
     # LightOn mDenseOn (307M, Apache 2.0): en, es, fr, de, it, pt, sv, no, ar.
     # Asymmetric prefixes, like Jina v5. ONNX weights are exported locally.
     "lightonai/mDenseOn": 768,
+    # bekko-embedding a25m (123M, 25M of them used per text; MIT): 100+ languages.
+    "hotchpotch/bekko-embedding-v1-a25m": 384,
 }
 
 # EmbeddingGemma ONNX config
@@ -705,27 +709,31 @@ def _length_batches(lengths: list[int], max_rows: int, max_tokens: int) -> list[
     return batches
 
 
-def _embed_mdenseon(texts: list[str], prefix: str) -> list[list[float]]:
-    """Embed ``texts`` with ``prefix`` prepended; output follows the input order."""
+def _padded_batches(
+    ids: list[list[int]], max_rows: int, max_tokens: int
+) -> Iterator[tuple[list[int], dict[str, np.ndarray]]]:
+    """Text indices and padded ONNX inputs of each batch of :func:`_length_batches`."""
     import numpy as np
 
+    for batch in _length_batches([len(i) for i in ids], max_rows, max_tokens):
+        input_ids = np.zeros((len(batch), len(ids[batch[0]])), dtype=np.int64)
+        mask = np.zeros_like(input_ids)
+        for row, i in enumerate(batch):
+            input_ids[row, : len(ids[i])] = ids[i]
+            mask[row, : len(ids[i])] = 1
+        yield batch, {"input_ids": input_ids, "attention_mask": mask}
+
+
+def _embed_mdenseon(texts: list[str], prefix: str) -> list[list[float]]:
+    """Embed ``texts`` with ``prefix`` prepended; output follows the input order."""
     if not texts:
         return []
     session, tokenizer = _init_mdenseon()
     ids = [enc.ids for enc in tokenizer.encode_batch([prefix + t for t in texts])]
 
     out: list[list[float]] = [[] for _ in texts]
-    for batch in _length_batches(
-        [len(i) for i in ids], _MDENSEON_BATCH_SIZE, _MDENSEON_BATCH_TOKENS
-    ):
-        input_ids = np.zeros((len(batch), len(ids[batch[0]])), dtype=np.int64)
-        mask = np.zeros_like(input_ids)
-        for row, i in enumerate(batch):
-            input_ids[row, : len(ids[i])] = ids[i]
-            mask[row, : len(ids[i])] = 1
-        (embs,) = session.run(
-            ["sentence_embedding"], {"input_ids": input_ids, "attention_mask": mask}
-        )
+    for batch, feeds in _padded_batches(ids, _MDENSEON_BATCH_SIZE, _MDENSEON_BATCH_TOKENS):
+        (embs,) = session.run(["sentence_embedding"], feeds)
         for i, vec in zip(batch, embs.tolist(), strict=True):
             out[i] = vec
     return out
@@ -741,6 +749,82 @@ def _mdenseon_query(text: str, _model: str, _backend: BackendType) -> list[float
 
 def _mdenseon_warmup(_model: str, _backend: BackendType) -> None:
     _embed_mdenseon(["warmup"], _MDENSEON_QUERY_PREFIX)
+
+
+# ------------------------------------------------------------------ #
+# bekko-embedding backend (ONNX Runtime direct)                        #
+# ------------------------------------------------------------------ #
+#
+# hotchpotch/bekko-embedding-v1-a25m publishes its own ONNX graph, which
+# returns token vectors: the text vector is their mean, normalized. No
+# prefixes, so queries and passages are embedded the same way.
+
+_BEKKO_MODEL = "hotchpotch/bekko-embedding-v1-a25m"
+_BEKKO_REVISION = "44f0b8af0f487acd0ccf1a7cb7ae7a29a6dfc09c"
+_BEKKO_ONNX_FILE = "onnx/model.onnx"
+_BEKKO_MAX_TOKENS = 8192
+_BEKKO_BATCH_SIZE = 16
+_BEKKO_BATCH_TOKENS = 8192
+
+_bekko_cache: tuple | None = None
+_bekko_lock = threading.Lock()
+
+
+def _is_bekko_model(model_name: str) -> bool:
+    """Check if the model name is bekko-embedding a25m."""
+    return model_name == _BEKKO_MODEL
+
+
+def _init_bekko() -> tuple:
+    """Lazily download (pinned revision, 235 MB) and load the session + tokenizer."""
+    global _bekko_cache
+    if _bekko_cache is not None:
+        return _bekko_cache
+    with _bekko_lock:
+        if _bekko_cache is not None:
+            return _bekko_cache
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
+        local_dir = _download_pinned(
+            _BEKKO_MODEL, _BEKKO_REVISION, ("tokenizer.json", _BEKKO_ONNX_FILE)
+        )
+        session = ort.InferenceSession(
+            os.path.join(local_dir, _BEKKO_ONNX_FILE), providers=["CPUExecutionProvider"]
+        )
+        tokenizer = Tokenizer.from_file(os.path.join(local_dir, "tokenizer.json"))
+        tokenizer.enable_truncation(max_length=_BEKKO_MAX_TOKENS)
+        tokenizer.no_padding()
+        _bekko_cache = (session, tokenizer)
+        return _bekko_cache
+
+
+def _bekko_batch(texts: list[str], _model: str, _backend: BackendType) -> list[list[float]]:
+    """Embed ``texts``; output follows the input order."""
+    import numpy as np
+
+    if not texts:
+        return []
+    session, tokenizer = _init_bekko()
+    ids = [enc.ids for enc in tokenizer.encode_batch(texts)]
+
+    out: list[list[float]] = [[] for _ in texts]
+    for batch, feeds in _padded_batches(ids, _BEKKO_BATCH_SIZE, _BEKKO_BATCH_TOKENS):
+        (tokens,) = session.run(["last_hidden_state"], feeds)
+        # The norm divides out the token count, so the masked sum gives the mean's direction.
+        embs = (tokens * feeds["attention_mask"][..., None]).sum(axis=1)
+        embs /= np.maximum(np.linalg.norm(embs, axis=1, keepdims=True), 1e-9)
+        for i, vec in zip(batch, embs.tolist(), strict=True):
+            out[i] = vec
+    return out
+
+
+def _bekko_query(text: str, model_name: str, backend: BackendType) -> list[float]:
+    return _bekko_batch([text], model_name, backend)[0]
+
+
+def _bekko_warmup(model_name: str, backend: BackendType) -> None:
+    _bekko_batch(["warmup"], model_name, backend)
 
 
 # ------------------------------------------------------------------ #
@@ -1184,6 +1268,13 @@ _BUILTIN_BACKENDS: list[_BuiltinBackend] = [
         embed_batch=_mdenseon_batch,
         embed_query=_mdenseon_query,
         warmup=_mdenseon_warmup,
+    ),
+    _BuiltinBackend(
+        name="bekko",
+        matches=_is_bekko_model,
+        embed_batch=_bekko_batch,
+        embed_query=_bekko_query,
+        warmup=_bekko_warmup,
     ),
     _BuiltinBackend(
         name="hf_onnx",

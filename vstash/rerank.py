@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .embed import _download_pinned, _length_batches
+from .embed import _download_pinned, _padded_batches
 from .metrics import Timer
 
 if TYPE_CHECKING:
@@ -83,15 +83,10 @@ def _encode(texts: list[str], marker: int) -> list[np.ndarray]:
     # The marker that tells queries from documents goes right after <bos>.
     ids = [[e.ids[0], marker, *e.ids[1:]] for e in tokenizer.encode_batch(texts)]
     out: list[np.ndarray] = [np.empty((0, DIM), dtype=np.float32)] * len(texts)
-    for batch in _length_batches([len(i) for i in ids], _BATCH_ROWS, _BATCH_TOKENS):
-        input_ids = np.zeros((len(batch), len(ids[batch[0]])), dtype=np.int64)
-        mask = np.zeros_like(input_ids)
-        for row, i in enumerate(batch):
-            input_ids[row, : len(ids[i])] = ids[i]
-            mask[row, : len(ids[i])] = 1
+    for batch, feeds in _padded_batches(ids, _BATCH_ROWS, _BATCH_TOKENS):
         # One batch at a time per process: a single one can need 5 GB.
         with _model_lock:
-            (vectors,) = session.run(None, {"input_ids": input_ids, "attention_mask": mask})
+            (vectors,) = session.run(None, feeds)
         for row, i in enumerate(batch):
             v = vectors[row, : len(ids[i])]
             out[i] = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)

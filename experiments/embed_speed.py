@@ -29,6 +29,7 @@ MODELS = [
     "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
     "jinaai/jina-embeddings-v5-text-nano-retrieval",
     "lightonai/mDenseOn",
+    "hotchpotch/bekko-embedding-v1-a25m",
 ]
 OUT = Path(__file__).parent / "results" / "embed_speed.json"
 DOC_WORDS = (50, 200, 500)
