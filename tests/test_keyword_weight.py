@@ -25,6 +25,7 @@ def _cfg(model: str = BGE, **search) -> VstashConfig:
 class TestResolution:
     def test_only_measured_models_have_a_weight(self) -> None:
         assert keyword_weight(MDENSEON) == MODEL_KEYWORD_WEIGHTS[MDENSEON] == 0.1
+        assert keyword_weight("hotchpotch/bekko-embedding-v1-a25m") == 0.1
         for model in (BGE, "Stffens/bge-small-rrf-v3", "some/other-model", None):
             assert keyword_weight(model) is None
 

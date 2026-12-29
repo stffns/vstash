@@ -22,6 +22,7 @@ distinguishable from that of answerable queries:
 | Jina v5 nano | 0.201 / 0.310 / 0.465 | 0.289 / 0.405 / 0.501 |
 | EmbeddingGemma | 0.317 / 0.423 / 0.539 | 0.388 / 0.492 / 0.576 |
 | mDenseOn | 0.318 / 0.406 / 0.528 | 0.391 / 0.477 / 0.545 |
+| bekko | 0.278 / 0.416 / 0.554 | 0.382 / 0.507 / 0.586 |
 
 Under BGE's constants every held-out question is "high". Even FiQA (finance)
 questions against SciFact (science) are 98% under 0.4802. So "low" means
@@ -52,6 +53,8 @@ queries are "low").
 | EmbeddingGemma | S2P (ES) | 0.373 | 0.724 | **0.804** | **0.849** | 0% |
 | mDenseOn | SciFact (EN) | 0.406 | 0.677 | 0.739 | 0.774 | 0% |
 | mDenseOn | S2P (ES) | 0.417 | 0.646 | **0.698** | **0.727** | 1.7% |
+| bekko | SciFact (EN) | 0.420 | 0.723 | 0.792 | 0.831 | 0% |
+| bekko | S2P (ES) | 0.372 | 0.713 | **0.791** | **0.835** | 0.7% |
 
 Off-domain sets: 300 FiQA questions (English), 300 Spanish news snippets from
 `SpanishNewsClassification` (Spanish, against a health corpus). S2P corpus
@@ -101,6 +104,18 @@ have larger best distances:
 high_max = 0.60
 medium_max = 0.65
 ```
+
+## bekko (added 2026-12-29): the same applies
+
+| cut on best distance | good answers kept (SciFact / S2P) | off-domain flagged (SciFact / S2P) |
+|---|---|---|
+| 0.835 (registry) | 100% / 100% | 0-1% |
+| 0.70 | 99.8% / 100% | 73% / 58% |
+| 0.65 | 99.6% / 100% | 95% / 81% |
+| 0.60 | 96.1% / 100% | 99% / 89% |
+
+To gate off-topic questions, `high_max = 0.60` and `medium_max = 0.65` suit it as
+well.
 
 ## Caveats
 

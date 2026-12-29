@@ -28,6 +28,7 @@ from typing import Literal
 MODEL_KEYWORD_WEIGHTS: dict[str, float] = {
     "jinaai/jina-embeddings-v5-text-nano-retrieval": 0.1,
     "lightonai/mDenseOn": 0.1,
+    "hotchpotch/bekko-embedding-v1-a25m": 0.1,
 }
 
 #: Share of the query (by IDF) the best keyword hit must contain.

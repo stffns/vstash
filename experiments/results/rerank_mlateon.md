@@ -42,6 +42,24 @@ passages.
 | name | 100% / 100% | 100% / 100% |
 | name in question | 21% / 60% | 100% / 100% |
 
+### `hotchpotch/bekko-embedding-v1-a25m` (added 2026-12-29)
+
+| NDCG@10 | Hybrid | + mLateOn | Difference |
+|---|---|---|---|
+| Same language | 0.932 | 0.969 | +0.037 [+0.030, +0.044] |
+| Question in one language, passages in another | 0.877 | 0.955 | +0.078 [+0.069, +0.088] |
+| Passages in five languages mixed | 0.824 | 0.963 | +0.138 [+0.124, +0.153] |
+
+| Found first / in top 5 | Hybrid | + mLateOn |
+|---|---|---|
+| code | 100% / 100% | 100% / 100% |
+| code in question | 58% / 70% | 91% / 91% |
+| name | 100% / 100% | 100% / 100% |
+| name in question | 79% / 94% | 100% / 100% |
+
+On the 840 short Spanish notes below: 80.7% -> 95.8% (names the subject),
+74.0% -> 92.9% (ordinary question), 11.5% -> 43.0% (vague).
+
 ### `BAAI/bge-small-en-v1.5` (vstash's default, English only)
 
 | NDCG@10 | Hybrid | + mLateOn | Difference |

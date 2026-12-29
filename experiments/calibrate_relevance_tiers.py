@@ -63,6 +63,7 @@ MODELS = [
     "jinaai/jina-embeddings-v5-text-nano-retrieval",
     "embeddinggemma-300m",
     "lightonai/mDenseOn",
+    "hotchpotch/bekko-embedding-v1-a25m",
 ]
 HIGH, MEDIUM = 0.4513, 0.4802  # current BGE constants
 CACHE = Path("experiments/data/tier_calib_cache")

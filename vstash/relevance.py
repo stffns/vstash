@@ -52,6 +52,7 @@ MODEL_RELEVANCE_THRESHOLDS: dict[str, RelevanceThresholds] = {
     "jinaai/jina-embeddings-v5-text-nano-retrieval": RelevanceThresholds(0.8031, 0.8572),
     "embeddinggemma-300m": RelevanceThresholds(0.8037, 0.8491),
     "lightonai/mDenseOn": RelevanceThresholds(0.6976, 0.7272),
+    "hotchpotch/bekko-embedding-v1-a25m": RelevanceThresholds(0.7909, 0.8349),
 }
 
 

@@ -288,7 +288,7 @@ keyword_weight = 0.1          # or "adaptive" to switch it off
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `keyword_weight` | float 0-1 or `"adaptive"` | per model | `0.1` for `jinaai/jina-embeddings-v5-text-nano-retrieval` and `lightonai/mDenseOn`; every other model, BGE-small included, stays on plain adaptive RRF. `vstash config` shows the value in use. |
+| `keyword_weight` | float 0-1 or `"adaptive"` | per model | `0.1` for `jinaai/jina-embeddings-v5-text-nano-retrieval`, `lightonai/mDenseOn` and `hotchpotch/bekko-embedding-v1-a25m`; every other model, BGE-small included, stays on plain adaptive RRF. `vstash config` shows the value in use. |
 
 The low weight is **not** applied, and adaptive RRF decides as before, when:
 

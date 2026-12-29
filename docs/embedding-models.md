@@ -30,9 +30,10 @@ vstash uses [FastEmbed](https://github.com/qdrant/fastembed) for local embedding
 | `intfloat/multilingual-e5-large` | 1024 | 100+ | ~100 chunks/s | Best |
 | `jinaai/jina-embeddings-v5-text-nano-retrieval` | 768 | multilingual | ~10 passages/s (long passages) | **Best measured on Spanish** |
 | `lightonai/mDenseOn` | 768 | en, es, fr, de, it, pt, sv, no, ar | about the same as Jina v5 nano | Excellent, Apache 2.0; below Jina v5 nano on Spanish passages |
+| `hotchpotch/bekko-embedding-v1-a25m` | 384 | 100+ | faster than the default on notes, 28.6 passages/s (long passages) | Very good, MIT; **the light option** |
 | `embeddinggemma-300m` | 768 | 100+ | ~4 passages/s (long passages) | Excellent |
 
-**Recommendation:** For **retrieval over a non-English memory** (Spanish measured), use `jinaai/jina-embeddings-v5-text-nano-retrieval`. On MTEB `SpanishPassageRetrievalS2P` (10 037 passages, 167 queries) it roughly doubles the default model:
+**Recommendation:** for memories in one or several languages other than English, start with `hotchpotch/bekko-embedding-v1-a25m`: as fast as the default model, same vector size, and close to the two large ones ([details](#bekko-the-light-multilingual-option)). If you can spare the time and disk, the large ones rank short notes and Spanish passages better. For **retrieval over a non-English memory** (Spanish measured), use `jinaai/jina-embeddings-v5-text-nano-retrieval`. On MTEB `SpanishPassageRetrievalS2P` (10 037 passages, 167 queries) it roughly doubles the default model:
 
 | Model | dense NDCG@10 | hybrid NDCG@10 | dense Recall@100 | passages/s | query p50 |
 |---|---|---|---|---|---|
@@ -40,6 +41,7 @@ vstash uses [FastEmbed](https://github.com/qdrant/fastembed) for local embedding
 | `paraphrase-multilingual-MiniLM-L12-v2` | 0.255 | 0.316 | 0.738 | 135 | 2.4 ms |
 | `embeddinggemma-300m` | 0.424 | 0.472 | 0.930 | 3.7 | 5.8 ms |
 | `mDenseOn` | 0.455 | 0.473 | 0.897 | 8.5 | 7.9 ms |
+| `bekko-embedding-v1-a25m` | 0.462 | 0.461 | 0.912 | 28.6 | 2.5 ms |
 | **`jina-embeddings-v5-text-nano-retrieval`** | **0.517** | **0.505** | **0.952** | 9.5 | 4.7 ms |
 
 *Apple M5 Max CPU, `python -m experiments.probe_jina_v5_nano_es`; raw numbers in `experiments/results/jina_v5_nano_es.json`. The passages are long (hundreds of tokens), so passages/s understates throughput on short notes. vstash's Gemma backend does not add EmbeddingGemma's task prompts, which likely costs it some quality here.*
@@ -54,29 +56,53 @@ Things to know before switching to Jina v5 nano:
 
 ### Memories in several languages
 
-With Jina v5 nano and mDenseOn, vstash lowers the weight of keyword search unless the query's keywords carry real evidence. Otherwise a question in one language finds the notes that share its common words instead of the right note in another language. NDCG@10 on Belebele (human translations; the 600 questions not used to choose the rule):
+With Jina v5 nano, mDenseOn and bekko, vstash lowers the weight of keyword search unless the query's keywords carry real evidence. Otherwise a question in one language finds the notes that share its common words instead of the right note in another language. NDCG@10 on Belebele (human translations; the 600 questions not used to choose the rule):
 
-| Case | Jina v5 nano: before | now | mDenseOn: before | now |
-|---|---|---|---|---|
-| Question and notes in the same language (7 languages) | 0.933 | 0.948 | 0.919 | 0.942 |
-| Question in one language, notes in another | 0.580 | 0.925 | 0.561 | 0.893 |
-| Notes in five languages mixed | 0.698 | 0.880 | 0.616 | 0.834 |
+| Case | Jina v5 nano: before | now | mDenseOn: before | now | bekko: without the rule | with it |
+|---|---|---|---|---|---|---|
+| Question and notes in the same language (7 languages) | 0.933 | 0.948 | 0.919 | 0.942 | 0.916 | 0.932 |
+| Question in one language, notes in another | 0.580 | 0.925 | 0.561 | 0.893 | 0.563 | 0.880 |
+| Notes in five languages mixed | 0.698 | 0.880 | 0.616 | 0.834 | 0.637 | 0.822 |
 
 *`python -m experiments.multilingual_fusion`; write-up in `experiments/results/multilingual_fusion.md`.* Searches for a code or a name return the same as before. For another multilingual model, set [`[search] keyword_weight`](configuration.md#search) and check it on your own data.
 
-The optional [reranker](configuration.md#rerank) goes further. On all 900 questions, notes in five languages mixed go from 0.883 to 0.968 with Jina v5 nano and from 0.838 to 0.967 with mDenseOn, at the cost of 3 GB of RAM and more disk.
+The optional [reranker](configuration.md#rerank) goes further. On all 900 questions, notes in five languages mixed go from 0.883 to 0.968 with Jina v5 nano, from 0.838 to 0.967 with mDenseOn and from 0.824 to 0.963 with bekko, at the cost of 3 GB of RAM and more disk.
+
+### bekko: the light multilingual option
+
+`hotchpotch/bekko-embedding-v1-a25m` covers 100+ languages with only 25M of its 123M parameters at work per text (the rest is the vocabulary table). It keeps the 384 dimensions of the default model and downloads 235 MB on first use:
+
+```bash
+vstash reindex --model hotchpotch/bekko-embedding-v1-a25m
+```
+
+Then set `model = "hotchpotch/bekko-embedding-v1-a25m"` under `[embeddings]` in `vstash.toml`.
+
+| Hybrid search | `bge-small-en-v1.5` | multilingual MiniLM | bekko | `mDenseOn` |
+|---|---|---|---|---|
+| Notes in five languages mixed, NDCG@10 | 0.420 | 0.610 | 0.822 | 0.834 |
+| Question in one language, notes in another, NDCG@10 | 0.271 | 0.505 | 0.880 | 0.893 |
+| Long Spanish passages, NDCG@10 | 0.279 | 0.316 | 0.461 | 0.473 |
+| Short Spanish notes, right one first | 62% | 77% | 81% | **90%** |
+
+*First two rows: Belebele, the 600 held-out questions (BGE-small: all 900). Last row: 840 invented notes and questions that name the subject, not in this repository.*
+
+- **Its weak spot is short notes**: with ordinary questions the right one comes first 74% of the time, against 85% with mDenseOn. The [reranker](configuration.md#rerank) closes most of that gap (93% against 94%).
+- **English does not get worse**: on NanoBEIR SciFact + NFCorpus it is level with the default model (+0.008 [-0.023, +0.041]).
+- **Measured on Apple Silicon only.** Its author advises against ONNX Runtime, which vstash uses, on x86 CPUs: on a Ryzen 9 7950X it was 6 times slower than OpenVINO. Check the speed there before a large reindex.
+- Relevance tiers are calibrated (`high_max` 0.791 / `medium_max` 0.835), but they rarely flag an off-topic question. With this model a cut at 0.65 catches most of them and keeps 99.6% of the good answers: see `experiments/results/relevance_tiers_calibration.md`.
 
 ### mDenseOn: multilingual under Apache 2.0
 
 `lightonai/mDenseOn` (307M parameters, trained on nine languages) is the option when Jina's non-commercial license is a problem; for personal use Jina v5 nano still ranks Spanish passages better. Against the default model, on NanoBEIR SciFact + NFCorpus translated to each language (100 queries, hybrid search):
 
-| Language | `bge-small-en-v1.5` | `mDenseOn` | Difference (95% CI) |
-|---|---|---|---|
-| German | 0.389 | **0.530** | +0.142 [+0.082, +0.205] |
-| Spanish | 0.451 | **0.557** | +0.106 [+0.058, +0.158] |
-| French | 0.473 | **0.567** | +0.095 [+0.050, +0.144] |
-| Portuguese | 0.472 | **0.567** | +0.095 [+0.046, +0.145] |
-| English | 0.573 | 0.583 | +0.010 [-0.020, +0.042] |
+| Language | `bge-small-en-v1.5` | `mDenseOn` | Difference (95% CI) | bekko | Difference (95% CI) |
+|---|---|---|---|---|---|
+| German | 0.389 | **0.530** | +0.142 [+0.082, +0.204] | 0.486 | +0.097 [+0.041, +0.157] |
+| Spanish | 0.451 | **0.557** | +0.106 [+0.058, +0.159] | 0.544 | +0.093 [+0.042, +0.148] |
+| French | 0.473 | **0.567** | +0.095 [+0.049, +0.147] | 0.547 | +0.075 [+0.034, +0.119] |
+| Portuguese | 0.472 | **0.567** | +0.095 [+0.047, +0.147] | 0.560 | +0.089 [+0.046, +0.135] |
+| English | 0.573 | 0.583 | +0.010 [-0.020, +0.042] | 0.581 | +0.008 [-0.023, +0.041] |
 
 *NDCG@10, `python -m experiments.multilingual_nanobeir --report`. The translations are machine-made and published by LightOn, which also trained mDenseOn, so this checks language coverage; it is not an independent ranking.*
 
@@ -96,10 +122,11 @@ Then set `model = "lightonai/mDenseOn"` under `[embeddings]` in `vstash.toml`.
 | `bge-small-en-v1.5` | 2.4 ms | 4.9 ms | 34 ms | 0.3 / 0.4 GB |
 | `jina-embeddings-v5-text-nano-retrieval` | 5.6 ms | 7.5 ms | 81 ms | 0.8 / 1.8 GB |
 | `mDenseOn` | 6.7 ms | 8.5 ms | 84 ms | 0.9 / 2.4 GB |
+| `bekko-embedding-v1-a25m` | 2.1 ms | 2.5 ms | 25 ms | 0.8 / 1.2 GB |
 
-Vectors take twice the space of the default model (768 dimensions). The `query: ` / `document: ` prefixes are added for you, and relevance tiers are calibrated (`high_max` 0.698 / `medium_max` 0.727; stricter values that also catch off-topic questions are in `experiments/results/relevance_tiers_calibration.md`).
+mDenseOn's vectors take twice the space of the default model (768 dimensions). The `query: ` / `document: ` prefixes are added for you, and relevance tiers are calibrated (`high_max` 0.698 / `medium_max` 0.727; stricter values that also catch off-topic questions are in `experiments/results/relevance_tiers_calibration.md`).
 
-For **general-purpose** multilingual corpora where ingest speed matters more than retrieval quality, `paraphrase-multilingual-MiniLM-L12-v2` keeps the 384 dimensions of the default model and embeds ~4x faster than it on long passages. On Spanish retrieval its dense NDCG@10 only matches the English default (0.255 vs 0.252) but its Recall@100 is clearly higher (0.738 vs 0.563), and through the hybrid pipeline it is ahead (0.316 vs 0.279).
+Where the speed of ingesting long texts matters more than retrieval quality, `paraphrase-multilingual-MiniLM-L12-v2` keeps the 384 dimensions of the default model and embeds ~4x faster than it on long passages. On Spanish retrieval its dense NDCG@10 only matches the English default (0.255 vs 0.252) but its Recall@100 is clearly higher (0.738 vs 0.563), and through the hybrid pipeline it is ahead (0.316 vs 0.279).
 
 ---
 

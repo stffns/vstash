@@ -55,6 +55,17 @@
       "corpus_embed_s": 1182.9,
       "passages_per_s": 8.5,
       "query_embed_p50_ms": 7.94
+    },
+    {
+      "model": "hotchpotch/bekko-embedding-v1-a25m",
+      "dim": 384,
+      "dense_ndcg@10": 0.4616,
+      "dense_recall@100": 0.9124,
+      "hybrid_ndcg@10": 0.4608,
+      "hybrid_recall@10": 0.4877,
+      "corpus_embed_s": 350.5,
+      "passages_per_s": 28.6,
+      "query_embed_p50_ms": 2.5
     }
   ]
 }

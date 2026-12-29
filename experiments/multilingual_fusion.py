@@ -57,7 +57,11 @@ CASES = {
     "cross": [("es", "en"), ("en", "es"), ("fr", "es"), ("es", "de"), ("ja", "en"), ("en", "ar")],
     "mixed": [("es", "mixed"), ("en", "mixed")],
 }
-MODELS = ["jinaai/jina-embeddings-v5-text-nano-retrieval", "lightonai/mDenseOn"]
+MODELS = [
+    "jinaai/jina-embeddings-v5-text-nano-retrieval",
+    "lightonai/mDenseOn",
+    "hotchpotch/bekko-embedding-v1-a25m",
+]
 WEIGHT = 0.1
 MODES = {
     "adaptive": (None, {}),

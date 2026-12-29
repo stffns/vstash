@@ -272,6 +272,60 @@
           0.6964
         ]
       }
+    },
+    "hotchpotch/bekko-embedding-v1-a25m": {
+      "scifact": {
+        "m_ans": 0.42,
+        "m_off": 0.7228,
+        "high_max": 0.7919,
+        "medium_max": 0.831,
+        "answerable_in_high": 0.999,
+        "answerable_in_high_or_medium": 1.0,
+        "off_domain_low": 0.0,
+        "answerable_p10_p50_p90": [
+          0.2752,
+          0.42,
+          0.5533
+        ],
+        "off_domain_p10_p50_p90": [
+          0.6699,
+          0.7228,
+          0.7648
+        ]
+      },
+      "scifact_holdout": {
+        "n_answerable": 255,
+        "n_unanswerable": 554,
+        "answerable_p10_p50_p90": [
+          0.2776,
+          0.4156,
+          0.5541
+        ],
+        "unanswerable_p10_p50_p90": [
+          0.3815,
+          0.5072,
+          0.586
+        ]
+      },
+      "s2p": {
+        "m_ans": 0.3724,
+        "m_off": 0.7132,
+        "high_max": 0.7909,
+        "medium_max": 0.8349,
+        "answerable_in_high": 1.0,
+        "answerable_in_high_or_medium": 1.0,
+        "off_domain_low": 0.007,
+        "answerable_p10_p50_p90": [
+          0.2771,
+          0.3724,
+          0.4704
+        ],
+        "off_domain_p10_p50_p90": [
+          0.596,
+          0.7132,
+          0.7765
+        ]
+      }
     }
   }
 }

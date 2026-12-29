@@ -35,6 +35,7 @@ MODELS = [
     BASE,
     "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
     "lightonai/mDenseOn",
+    "hotchpotch/bekko-embedding-v1-a25m",
 ]
 OUT = Path(__file__).parent / "results" / "multilingual_nanobeir.json"
 

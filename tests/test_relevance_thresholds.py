@@ -60,6 +60,13 @@ class TestRegistry:
         assert relevance_tier(0.6, t) == "high"
         assert relevance_tier(0.8, t) == "low"
 
+    def test_bekko_is_calibrated(self) -> None:
+        t = relevance_thresholds("hotchpotch/bekko-embedding-v1-a25m")
+        # The 90th percentile of good answers (0.55) is "low" for BGE.
+        assert relevance_tier(0.55) == "low"
+        assert relevance_tier(0.55, t) == "high"
+        assert relevance_tier(0.85, t) == "low"
+
     @pytest.mark.parametrize(
         "alias", ["google/embeddinggemma-300m", "onnx-community/embeddinggemma-300m-ONNX"]
     )
