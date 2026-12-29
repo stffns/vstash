@@ -101,6 +101,10 @@ This ensures:
 - Technical queries with rare terms benefit from exact keyword matching
 - A chunk ranked high in both lists gets a strong combined score
 
+### Reranking (optional)
+
+With `[rerank] enabled = true`, the multilingual model mLateOn re-orders the first 50 fused results. The search above compares one vector per text; mLateOn keeps one per token and adds up, for each token of the query, its best match in the text. Token vectors are stored in the database, so each text is encoded once. See [`[rerank]`](configuration.md#rerank).
+
 ### Recency Boost (optional)
 
 *Added in v0.19.0*

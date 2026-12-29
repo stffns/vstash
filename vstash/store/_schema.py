@@ -201,6 +201,16 @@ class _SchemaManagerMixin:
             CREATE INDEX IF NOT EXISTS idx_search_results_used
             ON search_results(event_id) WHERE used = 1;
 
+            -- Token vectors of the optional reranker (vstash/rerank.py):
+            -- float16, 128 per token.  ``model`` names the model revision
+            -- that made them.  Additive like search_results.
+            CREATE TABLE IF NOT EXISTS rerank_vectors (
+                chunk_id  INTEGER PRIMARY KEY
+                          REFERENCES chunks(id) ON DELETE CASCADE,
+                model     TEXT NOT NULL,
+                vectors   BLOB NOT NULL
+            );
+
             -- Auto-sync FTS5 when chunks are deleted directly
             CREATE TRIGGER IF NOT EXISTS trg_chunks_delete
             AFTER DELETE ON chunks

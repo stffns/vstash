@@ -64,6 +64,8 @@ With Jina v5 nano and mDenseOn, vstash lowers the weight of keyword search unles
 
 *`python -m experiments.multilingual_fusion`; write-up in `experiments/results/multilingual_fusion.md`.* Searches for a code or a name return the same as before. For another multilingual model, set [`[search] keyword_weight`](configuration.md#search) and check it on your own data.
 
+The optional [reranker](configuration.md#rerank) goes further. On all 900 questions, notes in five languages mixed go from 0.883 to 0.968 with Jina v5 nano and from 0.838 to 0.967 with mDenseOn, at the cost of 3 GB of RAM and more disk.
+
 ### mDenseOn: multilingual under Apache 2.0
 
 `lightonai/mDenseOn` (307M parameters, trained on nine languages) is the option when Jina's non-commercial license is a problem; for personal use Jina v5 nano still ranks Spanish passages better. Against the default model, on NanoBEIR SciFact + NFCorpus translated to each language (100 queries, hybrid search):

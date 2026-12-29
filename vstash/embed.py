@@ -689,6 +689,22 @@ def _init_mdenseon() -> tuple:
         return _mdenseon_cache
 
 
+def _length_batches(lengths: list[int], max_rows: int, max_tokens: int) -> list[list[int]]:
+    """Group text indices into batches of similar length, capped by padded size.
+
+    Longest first, so the first text of a batch sets its padded width.
+    """
+    batches: list[list[int]] = []
+    for i in sorted(range(len(lengths)), key=lambda i: -lengths[i]):
+        if batches:
+            size = len(batches[-1]) + 1
+            if size <= max_rows and size * lengths[batches[-1][0]] <= max_tokens:
+                batches[-1].append(i)
+                continue
+        batches.append([i])
+    return batches
+
+
 def _embed_mdenseon(texts: list[str], prefix: str) -> list[list[float]]:
     """Embed ``texts`` with ``prefix`` prepended; output follows the input order."""
     import numpy as np
@@ -698,19 +714,10 @@ def _embed_mdenseon(texts: list[str], prefix: str) -> list[list[float]]:
     session, tokenizer = _init_mdenseon()
     ids = [enc.ids for enc in tokenizer.encode_batch([prefix + t for t in texts])]
 
-    # Longest first, so the first text of a batch sets its padded width.
-    batches: list[list[int]] = []
-    for i in sorted(range(len(ids)), key=lambda i: -len(ids[i])):
-        if batches:
-            size = len(batches[-1]) + 1
-            width = len(ids[batches[-1][0]])
-            if size <= _MDENSEON_BATCH_SIZE and size * width <= _MDENSEON_BATCH_TOKENS:
-                batches[-1].append(i)
-                continue
-        batches.append([i])
-
     out: list[list[float]] = [[] for _ in texts]
-    for batch in batches:
+    for batch in _length_batches(
+        [len(i) for i in ids], _MDENSEON_BATCH_SIZE, _MDENSEON_BATCH_TOKENS
+    ):
         input_ids = np.zeros((len(batch), len(ids[batch[0]])), dtype=np.int64)
         mask = np.zeros_like(input_ids)
         for row, i in enumerate(batch):
